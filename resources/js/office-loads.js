@@ -113,6 +113,8 @@ const elements = {
     closeForm: byId('closeDispatchForm'),
     closeContext: byId('closeDispatchContext'),
     closeError: byId('closeDispatchError'),
+    closeDestinations: byId('closeDispatchDestinations'),
+    closeDestinationRows: byId('closeDispatchDestinationRows'),
     changeDialog: byId('changeFolioDialog'),
     changeForm: byId('changeFolioForm'),
     changeContext: byId('changeFolioContext'),
@@ -456,6 +458,11 @@ function canResolveIncidents() {
 function canCloseDispatch(load, identity = state.identity) {
     return identity?.puede_cerrar_despacho_frigorifico === true
         && load?.estado === 'despachada';
+}
+
+function canOpenCloseDispatch(load, identity = state.identity) {
+    return canCloseDispatch(load, identity)
+        && (!load.salida_restringida_sag || load.puede_completar_destino_cierre === true);
 }
 
 function canManageTruckPresence(load) {
@@ -949,7 +956,7 @@ function renderCommands(load) {
     elements.cancel.classList.toggle('is-hidden', !canCancel(load));
     elements.publish.classList.toggle('is-hidden', !draft);
     elements.closeDispatch.classList.toggle('is-hidden', !canCloseDispatch(load));
-    elements.closeDispatch.disabled = Boolean(load.salida_restringida_sag);
+    elements.closeDispatch.disabled = !canOpenCloseDispatch(load);
     elements.returnButton.classList.toggle('is-hidden', !canReturn(load));
     elements.truckDock.classList.toggle('is-hidden', !canManageTruckPresence(load));
     elements.truckDock.textContent = load.camion_en_anden ? 'Liberar andén' : 'Camión en andén';
@@ -1294,8 +1301,8 @@ async function openRequestedLoad() {
     if (!requestClose || state.selected?.id !== id) return;
     const { usuario } = await api('/api/acceso-oficina');
     const load = state.selected;
-    if (load?.id === id && canCloseDispatch(load, usuario) && !load.salida_restringida_sag && !load.incidencias_abiertas) {
-        openCloseDialog();
+    if (load?.id === id && canOpenCloseDispatch(load, usuario) && !load.incidencias_abiertas) {
+        await openCloseDialog();
     } else {
         toast('Esta carga no está disponible para cerrar. Revisa su estado.', true);
     }
@@ -1392,8 +1399,47 @@ function openIncidentDialog(incident) {
     elements.incidentDialog.showModal();
 }
 
-function openCloseDialog() {
+function renderCloseDestinations({ instructivos, paises, puertos }, requiredIds) {
+    const option = (id, label) => `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
+    elements.closeDestinationRows.innerHTML = instructivos.map((item) => {
+        const required = requiredIds.has(item.id);
+        const fixedCountry = Boolean(item.pais_destino_id);
+        const fixedPort = Boolean(item.puerto_destino_id);
+        const countryOptions = fixedCountry
+            ? option(item.pais_destino_id, item.pais)
+            : '<option value="">Selecciona país</option>' + paises
+                .filter((pais) => !item.pais_del_puerto_id || pais.id === item.pais_del_puerto_id)
+                .map((pais) => option(pais.id, pais.nombre_es)).join('');
+        return `<div class="dialog-grid" data-cierre-instructivo="${escapeHtml(item.id)}" data-destino-requerido="${required}">
+            <p class="field--full"><strong>Instructivo ${escapeHtml(item.numero)}${required ? ' · Requerido por SAG' : ''}</strong></p>
+            <label class="field"><span>País destino</span><select data-cierre-pais ${fixedCountry ? 'disabled' : ''}>${countryOptions}</select></label>
+            <label class="field"><span>Puerto / aeropuerto / paso destino</span><select data-cierre-puerto ${fixedPort ? 'disabled' : ''}>${fixedPort ? option(item.puerto_destino_id, item.puerto) : ''}</select></label>
+        </div>`;
+    }).join('');
+
+    for (const row of elements.closeDestinationRows.querySelectorAll('[data-cierre-instructivo]')) {
+        const country = row.querySelector('[data-cierre-pais]');
+        const port = row.querySelector('[data-cierre-puerto]');
+        if (port.disabled) continue;
+        const update = () => {
+            port.innerHTML = '<option value="">Selecciona punto de destino</option>' + puertos
+                .filter((item) => item.pais_id === country.value)
+                .map((item) => option(item.id, item.nombre)).join('');
+            port.disabled = !country.value;
+        };
+        country.addEventListener('change', update);
+        update();
+    }
+    elements.closeDestinations.hidden = instructivos.length === 0;
+}
+
+async function openCloseDialog() {
+    const load = state.selected;
+    const submit = elements.closeForm.querySelector('[type="submit"]');
     elements.closeForm.reset();
+    elements.closeDestinations.hidden = true;
+    elements.closeDestinationRows.replaceChildren();
+    submit.disabled = false;
     elements.closeError.textContent = '';
     elements.closeContext.textContent = `${state.selected.codigo} · ${state.selected.total_folios} folios en andén`;
     elements.closeForm.elements.ocurrido_at.value = localDateTimeValue();
@@ -1408,6 +1454,26 @@ function openCloseDialog() {
     (elements.closeForm.elements.patente.value
         ? elements.closeForm.elements.conductor
         : elements.closeForm.elements.patente).focus();
+
+    if (!load.destino_cierre_pendiente && !load.puede_completar_destino_cierre) return;
+
+    const requiredIds = new Set((load.alertas_sag || [])
+        .filter((alert) => alert.bloquea_salida && alert.destino_sin_definir).map((alert) => alert.instructivo_id));
+    submit.disabled = true;
+    try {
+        const catalog = await api(`/api/cargas/${encodeURIComponent(load.id)}/destinos-cierre`);
+        if (!elements.closeDialog.open || state.selected?.id !== load.id) return;
+        renderCloseDestinations(catalog, requiredIds);
+        if ([...requiredIds].some((id) => !catalog.instructivos.some((item) => item.id === id))) {
+            elements.closeError.textContent = 'El destino del instructivo cambió. Actualiza la orden antes de cerrar.';
+            return;
+        }
+        submit.disabled = false;
+    } catch (error) {
+        if (!elements.closeDialog.open || state.selected?.id !== load.id) return;
+        elements.closeError.textContent = error.message;
+        submit.disabled = requiredIds.size > 0;
+    }
 }
 
 function openTruckDockDialog() {
@@ -2069,11 +2135,13 @@ elements.directForm.addEventListener('submit', async (event) => {
 });
 
 elements.closeDispatch.addEventListener('click', () => {
-    if (canCloseDispatch(state.selected)) openCloseDialog();
+    if (canOpenCloseDispatch(state.selected)) void openCloseDialog();
 });
 
 elements.closeForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const submit = elements.closeForm.querySelector('[type="submit"]');
+    if (submit.disabled) return;
     const form = new FormData(elements.closeForm);
     const plate = String(form.get('patente') || '').trim().toUpperCase();
     const driver = String(form.get('conductor') || '').trim();
@@ -2094,6 +2162,20 @@ elements.closeForm.addEventListener('submit', async (event) => {
     const documents = Object.fromEntries(Object.keys(dispatchDocumentLabels)
         .map((key) => [key, String(form.get(key) || '').trim()])
         .filter(([, value]) => value !== ''));
+    const destinations = [];
+    for (const row of elements.closeDestinationRows.querySelectorAll('[data-cierre-instructivo]')) {
+        const country = row.querySelector('[data-cierre-pais]');
+        const port = row.querySelector('[data-cierre-puerto]');
+        const selected = (!country.disabled && country.value) || (!port.disabled && port.value);
+        if (!selected && row.dataset.destinoRequerido !== 'true') continue;
+        if (!country.value || !port.value) {
+            elements.closeError.textContent = 'Completa el país y el punto de destino de cada instructivo indicado.';
+            (country.value ? port : country).focus();
+            return;
+        }
+        destinations.push({ instructivo_id: row.dataset.cierreInstructivo, pais_destino_id: country.value, puerto_destino_id: port.value });
+    }
+    submit.disabled = true;
     setBusy(true, 'Cerrando despacho y confirmando salida…');
     try {
         const response = await api(`/api/cargas/${state.selected.id}/cerrar-despacho`, {
@@ -2105,6 +2187,7 @@ elements.closeForm.addEventListener('submit', async (event) => {
                 ocurrido_at: occurredAt,
                 observacion: observation || null,
                 datos_embarque: documents,
+                ...(destinations.length ? { destinos_cierre: destinations } : {}),
             }),
         });
         elements.closeDialog.close();
@@ -2116,6 +2199,7 @@ elements.closeForm.addEventListener('submit', async (event) => {
         elements.closeError.textContent = error.message;
         toast(error.message, true);
     } finally {
+        submit.disabled = false;
         setBusy(false);
     }
 });

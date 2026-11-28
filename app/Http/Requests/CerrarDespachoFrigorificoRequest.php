@@ -30,6 +30,11 @@ class CerrarDespachoFrigorificoRequest extends FormRequest
             'conductor' => ['required', 'string', 'max:150'],
             'ocurrido_at' => ['nullable', 'date', 'before_or_equal:now'],
             'observacion' => ['nullable', 'string', 'max:1000'],
+            'destinos_cierre' => ['sometimes', 'array', 'list'],
+            'destinos_cierre.*' => ['required', 'array:instructivo_id,pais_destino_id,puerto_destino_id'],
+            'destinos_cierre.*.instructivo_id' => ['required', 'uuid', 'distinct:ignore_case'],
+            'destinos_cierre.*.pais_destino_id' => ['required', 'uuid'],
+            'destinos_cierre.*.puerto_destino_id' => ['required', 'uuid'],
         ];
     }
 }

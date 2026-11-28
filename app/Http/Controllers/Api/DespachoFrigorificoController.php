@@ -21,17 +21,23 @@ use App\Models\Carga;
 use App\Models\CargaFolio;
 use App\Models\Folio;
 use App\Models\IncidenciaCargaFolio;
+use App\Models\InstructivoEmbarque;
+use App\Models\Pais;
+use App\Models\Puerto;
 use App\Models\SesionEstiba;
 use App\Models\TareaMovimiento;
 use App\Services\Autenticacion\ContextoOperacional;
+use App\Services\Autorizacion\AlcanceOperacionalUsuario;
 use App\Services\Cargas\PlanificadorExtraccionCarga;
 use App\Services\Cargas\RevisionCargaOperacional;
 use App\Services\Cargas\ServicioCargaCamion;
 use App\Services\Cargas\ServicioDespachoFrigorifico;
+use App\Services\Cargas\ServicioInstructivosCarga;
 use App\Services\Temporadas\ServicioTemporadaActiva;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Gate;
@@ -237,6 +243,43 @@ class DespachoFrigorificoController extends Controller
         return new CargaResource($this->cargarCarga($asignacion->carga));
     }
 
+    public function destinosCierre(
+        Request $request,
+        Carga $carga,
+        AlcanceOperacionalUsuario $alcance,
+        ServicioInstructivosCarga $servicio,
+    ): JsonResponse {
+        abort_unless($alcance->puedeCerrarDespachoFrigorifico($request->user()), 403);
+        abort_unless($carga->estado === EstadoCarga::Despachada, 409, 'La carga cambió de estado. Actualiza la orden.');
+
+        $instructivos = $servicio->destinosPendientes($servicio->conPallets(
+            $carga->embarque?->instructivos ?? collect(),
+            $carga->asignacionesActuales()->get(['instructivo_embarque_id']),
+        ));
+        $paisesVigentes = $servicio->paisesDestino($instructivos->keyBy('id'));
+        $puertosVigentes = Puerto::whereIn('id', $instructivos->pluck('puerto_destino_id')->filter())
+            ->get(['id', 'pais_id', 'nombre'])->keyBy('id');
+
+        return response()->json([
+            'instructivos' => $instructivos->map(function (InstructivoEmbarque $instructivo) use ($paisesVigentes, $puertosVigentes): array {
+                $pais = $paisesVigentes->get($instructivo->id);
+                $puerto = $puertosVigentes->get($instructivo->puerto_destino_id);
+
+                return [
+                    'id' => $instructivo->id,
+                    'numero' => $instructivo->numero_externo ?: (string) $instructivo->orden,
+                    'pais_destino_id' => $pais?->id,
+                    'pais' => $pais?->nombre_es,
+                    'puerto_destino_id' => $puerto?->id,
+                    'puerto' => $puerto?->nombre,
+                    'pais_del_puerto_id' => $puerto?->pais_id,
+                ];
+            })->values(),
+            'paises' => Pais::where('activo', true)->orderBy('nombre_es')->get(['id', 'nombre_es']),
+            'puertos' => Puerto::where('activo', true)->orderBy('nombre')->get(['id', 'pais_id', 'nombre', 'codigo']),
+        ]);
+    }
+
     public function cerrar(
         CerrarDespachoFrigorificoRequest $request,
         Carga $carga,
@@ -254,6 +297,7 @@ class DespachoFrigorificoController extends Controller
                 ? CarbonImmutable::parse($datos['ocurrido_at'])
                 : null,
             datosEmbarque: $datos['datos_embarque'] ?? [],
+            destinosCierre: $datos['destinos_cierre'] ?? [],
         );
 
         return new CargaResource($this->cargarCarga($cerrada));

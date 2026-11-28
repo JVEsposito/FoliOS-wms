@@ -1400,7 +1400,8 @@ function dispatchTicket(load, canClose) {
         bookings.length === 1 ? `Booking ${bookings[0]}` : '',
         programmedCount === null ? '' : `${number(programmedCount)} programados`,
     ].filter(Boolean);
-    const mayClose = canClose && load.lista_para_cerrar === true && !load.salida_restringida_sag;
+    const completeDestination = load.puede_completar_destino_cierre === true;
+    const mayOpenClose = canClose && (completeDestination || (load.lista_para_cerrar === true && !load.salida_restringida_sag));
     const closeUrl = `/oficina/frigorifico/despacho/cargas?carga=${encodeURIComponent(load.id)}&accion=cerrar`;
 
     return `<article class="folios-ticket operation-now-dispatch__load" data-ticket-area="frigorifico" data-dispatch-load="${escapeHtml(load.id)}">
@@ -1416,7 +1417,7 @@ function dispatchTicket(load, canClose) {
             </div>
             <div class="operation-now-dispatch__decision">
                 ${dispatchState(load)}
-                ${mayClose ? `<a class="primary-button operation-now-dispatch__close" href="${escapeHtml(closeUrl)}" aria-label="Cerrar carga ${escapeHtml(load.codigo)}">Cerrar carga</a>` : ''}
+                ${mayOpenClose ? `<a class="primary-button operation-now-dispatch__close" href="${escapeHtml(closeUrl)}" aria-label="${completeDestination ? 'Completar destino de' : 'Cerrar carga'} ${escapeHtml(load.codigo)}">${completeDestination ? 'Completar destino' : 'Cerrar carga'}</a>` : ''}
             </div>
         </header>
         <div class="folios-perforacion" aria-hidden="true"></div>

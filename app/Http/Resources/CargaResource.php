@@ -6,6 +6,7 @@ use App\Enums\EstadoCarga;
 use App\Enums\EstadoCargaFolio;
 use App\Services\Cargas\CalculadorConcentracionCarga;
 use App\Services\Cargas\ServicioAcopioCarga;
+use App\Services\Cargas\ServicioInstructivosCarga;
 use App\Services\InspeccionSag\ServicioRetencionesLoteSag;
 use App\Services\Jornadas\CalendarioOperativo;
 use Illuminate\Http\Request;
@@ -91,6 +92,8 @@ class CargaResource extends JsonResource
             'total_folios' => $folios->count(),
             'alertas_sag' => $alertasSag,
             'salida_restringida_sag' => collect($alertasSag)->contains('bloquea_salida', true),
+            'puede_completar_destino_cierre' => ServicioRetencionesLoteSag::permiteCompletarDestino($alertasSag),
+            'destino_cierre_pendiente' => $this->destinoCierrePendiente($asignaciones),
             'total_programado' => $this->resource->relationLoaded('embarque') && $this->embarque?->relationLoaded('instructivos')
                 && $this->embarque->instructivos->isNotEmpty()
                 && $this->embarque->instructivos->every(fn ($i): bool => $i->cantidad_pallets !== null)
@@ -286,6 +289,17 @@ class CargaResource extends JsonResource
                 ];
             })
             ->values();
+    }
+
+    private function destinoCierrePendiente(Collection $asignaciones): bool
+    {
+        if ($this->estado !== EstadoCarga::Despachada || ! $this->resource->relationLoaded('embarque')
+            || ! $this->embarque?->relationLoaded('instructivos')) {
+            return false;
+        }
+        $servicio = app(ServicioInstructivosCarga::class);
+
+        return $servicio->destinosPendientes($servicio->conPallets($this->embarque->instructivos, $asignaciones))->isNotEmpty();
     }
 
     private function segregaciones(Collection $asignaciones, array $concentracion): Collection

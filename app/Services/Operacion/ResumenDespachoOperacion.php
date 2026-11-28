@@ -62,6 +62,9 @@ class ResumenDespachoOperacion
             $total = (int) $progreso['total'];
             $presencia = $carga->presenciaAndenActiva;
             $porCargarEnAnden = max(0, (int) $progreso['en_anden'] - (int) $progreso['cargados']);
+            $cierreOperativo = $carga->estado === EstadoCarga::Despachada
+                && (int) $carga->incidencias_abiertas === 0
+                && (! $exigeCargados || $porCargarEnAnden === 0);
             $clientes = $carga->embarque?->cliente
                 ? [$carga->embarque->cliente->nombre]
                 : $asignaciones->map(fn (CargaFolio $asignacion): ?string => $asignacion->folio?->exportadora)
@@ -98,10 +101,8 @@ class ResumenDespachoOperacion
                     'porcentaje' => $total === 0 ? 0 : (int) floor(((int) $progreso['cargados'] / $total) * 100),
                     'en_anden_por_cargar' => $porCargarEnAnden,
                 ],
-                'lista_para_cerrar' => $carga->estado === EstadoCarga::Despachada
-                    && ! $salidaRestringidaSag
-                    && (int) $carga->incidencias_abiertas === 0
-                    && (! $exigeCargados || $porCargarEnAnden === 0),
+                'lista_para_cerrar' => $cierreOperativo && ! $salidaRestringidaSag,
+                'puede_completar_destino_cierre' => $cierreOperativo && ServicioRetencionesLoteSag::permiteCompletarDestino($alertasSag),
                 'publicada_at' => $carga->publicada_at?->toAtomString(),
                 'instructivos' => $this->instructivos($carga, $progreso, $alertasSag),
             ];

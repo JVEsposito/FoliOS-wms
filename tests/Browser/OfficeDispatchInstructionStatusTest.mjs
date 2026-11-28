@@ -69,6 +69,19 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
             if (path === '/api/operacion-ahora/camareros') return route.fulfill({ json: { data: { generado_at: snapshot.generado_at, camareros: [] } } });
             if (path === '/api/acceso-oficina') return route.fulfill({ json: { usuario: { ...identity, puede_cerrar_despacho_frigorifico: allowedToClose } } });
             if (path === '/api/cargas/ready') return route.fulfill({ json: { data: ready } });
+            if (path === '/api/cargas/ready/destinos-cierre') return route.fulfill({ json: {
+                instructivos: [{ id: 'i4', numero: 'F004' }],
+                paises: [{ id: 'CN', nombre_es: 'China' }, { id: 'PE', nombre_es: 'Perú' }],
+                puertos: [{ id: 'CNSHA', pais_id: 'CN', nombre: 'Shanghái' }, { id: 'PECLL', pais_id: 'PE', nombre: 'Callao' }],
+            } });
+            if (path === '/api/cargas/ready/cerrar-despacho' && request.method() === 'POST') {
+                const body = request.postDataJSON();
+                closeWrites.push(body);
+                if (body.destinos_cierre[0].pais_destino_id === 'PE') {
+                    return route.fulfill({ status: 422, json: { message: 'Salida impedida por SAG. Retención para Perú.' } });
+                }
+                return route.fulfill({ json: { data: { ...ready, estado: 'cerrada' } } });
+            }
             if (['/api/cargas', '/api/cargas/incidencias', '/api/camaras', '/api/andenes'].includes(path)) return route.fulfill({ json: { data: [] } });
             if (path.endsWith('/cerrar-despacho')) closeWrites.push(request.method());
             return route.fulfill({ json: { data: { temporada: snapshot.temporada, planta: 'Pruebas', avisos_cierre: [], avisos_materiales: [] } } });
@@ -205,6 +218,39 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
         await rows.locator('[data-dispatch-load="ready"]').waitFor();
         assert.equal(await closeLink.count(), 0);
         assert.deepEqual(closeWrites, []);
+
+        allowedToClose = true;
+        Object.assign(ready, {
+            lista_para_cerrar: false, salida_restringida_sag: true, puede_completar_destino_cierre: true,
+            destino_cierre_pendiente: true,
+            alertas_sag: [{ bloquea_salida: true, destino_sin_definir: true, instructivo_id: 'i4', lote: '10056' }],
+        });
+        await page.goto('http://localhost/oficina/operacion-ahora?caso=destino-incompleto#despacho');
+        await rows.getByRole('link', { name: 'Completar destino de CAR-000032' }).click();
+        const dialog = page.locator('#closeDispatchDialog[open]');
+        const country = dialog.getByLabel('País destino');
+        const port = dialog.getByLabel('Puerto / aeropuerto / paso destino');
+        const confirm = dialog.locator('[type="submit"]');
+        await dialog.getByText('Instructivo F004 · Requerido por SAG').waitFor();
+        await dialog.getByLabel('Conductor').fill('Conductor prueba');
+        assert.equal(await port.isDisabled(), true);
+        await confirm.click();
+        await dialog.getByText('Completa el país y el punto de destino de cada instructivo indicado.').waitFor();
+        assert.deepEqual(closeWrites, []);
+        await country.selectOption('PE');
+        assert.deepEqual(await port.locator('option').allTextContents(), ['Selecciona punto de destino', 'Callao']);
+        await port.selectOption('PECLL');
+        await confirm.click();
+        await dialog.locator('#closeDispatchError').filter({ hasText: 'Salida impedida por SAG. Retención para Perú.' }).waitFor();
+        await country.selectOption('CN');
+        assert.deepEqual(await port.locator('option').allTextContents(), ['Selecciona punto de destino', 'Shanghái']);
+        await port.selectOption('CNSHA');
+        await confirm.click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert.deepEqual(closeWrites.map(({ destinos_cierre }) => destinos_cierre), [
+            [{ instructivo_id: 'i4', pais_destino_id: 'PE', puerto_destino_id: 'PECLL' }],
+            [{ instructivo_id: 'i4', pais_destino_id: 'CN', puerto_destino_id: 'CNSHA' }],
+        ]);
         assert.deepEqual(errors, []);
         await context.close();
     } finally {
