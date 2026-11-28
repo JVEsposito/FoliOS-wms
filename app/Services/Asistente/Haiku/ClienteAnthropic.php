@@ -28,7 +28,7 @@ class ClienteAnthropic
      *
      * @throws FallaHaiku
      */
-    public function mensajes(array $cuerpo): array
+    public function mensajes(array $cuerpo, ?int $timeout = null): array
     {
         try {
             $respuesta = Http::withHeaders([
@@ -36,7 +36,7 @@ class ClienteAnthropic
                 'anthropic-version' => (string) config('asistente.anthropic.version'),
             ])->acceptJson()->asJson()
                 ->connectTimeout(5)
-                ->timeout((int) config('asistente.anthropic.timeout'))
+                ->timeout($timeout ?? (int) config('asistente.anthropic.timeout'))
                 ->post((string) config('asistente.anthropic.url'), $cuerpo);
         } catch (ConnectionException $error) {
             throw new FallaHaiku(FallaHaiku::SIN_RED, 'Sin conexión con la API de Anthropic.');

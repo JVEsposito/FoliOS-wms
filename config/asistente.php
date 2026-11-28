@@ -26,5 +26,6 @@ return [
         'salida' => 0.50,
         'cache_lectura' => 0.01,
         'cache_escritura' => 0.125,
+        'busqueda_web' => 0.01,
     ],
 ];

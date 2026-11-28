@@ -6,10 +6,10 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-test('asignación expresa de una nota a contenedor conserva UUID al reintentar', async () => {
+test('busca itinerarios por puerto y conserva el UUID de asignación al reintentar', async () => {
     const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
     try {
-        const context = await browser.newContext(); const writes = []; const errors = [];
+        const context = await browser.newContext(); const writes = []; const searches = []; const errors = [];
         const identity = { nombre: 'Comercial de prueba', rol: 'despachador', puede_consultar_comercial_comex: true, modulos_acceso: ['comex.comercial'] };
         const booking = { id: 'booking', codigo: 'BK-PRUEBA', cliente: { nombre: 'Cliente' }, gestion: 'servicio', estado: 'borrador', version: 1, datos: { nave: 'Nave de prueba', viaje: 'Viaje de prueba', naviera: { razon_social: 'Naviera' }, forwarder: { razon_social: 'Forwarder' }, origen: { nombre: 'Puerto CL' }, destino: { nombre: 'Puerto CN' } } };
         const detail = { booking, contenedores: [{ id: 'container', referencia: 'CONT-1', numero: 'MSKU1234567', tipo: '40RH' }], asignaciones: [], vinculos: [] };
@@ -28,6 +28,18 @@ test('asignación expresa de una nota a contenedor conserva UUID al reintentar',
             if (path.endsWith('/bookings/booking')) json = { data: detail };
             if (path.endsWith('/historial')) json = p([]);
             if (path.endsWith('/notas')) json = p([{ id: 'note', folio: 'NV-1', lineas: [{ id: 'line', sku: 'CHERRY', descripcion: 'Santina 5 kg', saldo: '120', unidad: 'caja' }] }]);
+            if (path.endsWith('/itinerarios')) {
+                searches.push(req.postDataJSON());
+                const fuente = { url: 'https://www.one-line.com/es/itinerarios', titulo: 'Itinerario publicado', extracto: 'Fecha estimada' };
+                json = { data: {
+                    consultado_at: '2026-11-28T15:00:00-03:00', destino: 'Puerto CN',
+                    actual: [{ naviera: 'ONE', terminal: '', fuente, comparacion: { zarpe: { coincide: false, booking: '2026-12-04', publicado: '2026-12-05' } } }],
+                    alternativas: [
+                        { codigo: 'CLSAI', nombre: 'San Antonio', salidas: [] },
+                        { codigo: 'CLVAP', nombre: 'Valparaíso', salidas: [{ nave: 'LIMA EXPRESS', viaje: '2639W', naviera: 'ONE', zarpe: '2026-12-04', llegada: '2026-12-27', reefer: true, fuente }] },
+                    ],
+                } };
+            }
             if (path.endsWith('/transiciones')) {
                 writes.push(req.postDataJSON());
                 return route.fulfill(writes.length === 1 ? { status: 503, json: { message: 'Reintente con la misma solicitud.' } } : { json: { data: detail } });
@@ -36,6 +48,19 @@ test('asignación expresa de una nota a contenedor conserva UUID al reintentar',
         });
         const page = await context.newPage(); page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('http://localhost/oficina/comex/bookings'); await page.locator('[data-booking]').click();
+        await page.getByRole('button', { name: 'Itinerarios en línea' }).click();
+        const itinerary = page.locator('#cbItinerary[open]');
+        await itinerary.getByLabel('Carga disponible desde').fill('2026-11-28');
+        await itinerary.getByLabel('Buscar zarpes hasta').fill('2026-12-16');
+        await itinerary.getByLabel('San Vicente').check();
+        await itinerary.getByRole('button', { name: 'Consultar itinerarios' }).click();
+        await itinerary.getByText('Revisar diferencia').waitFor();
+        await itinerary.getByText('LIMA EXPRESS').waitFor();
+        await itinerary.getByText('Cupo por confirmar').waitFor();
+        assert.deepEqual(searches, [{ desde: '2026-11-28', hasta: '2026-12-16', puertos: ['CLSAI', 'CLVAP', 'CLSVE'] }]);
+        assert.equal(await itinerary.getByRole('link', { name: 'Itinerario publicado' }).count(), 2);
+        assert.deepEqual(writes, []);
+        await itinerary.getByRole('button', { name: 'Cerrar', exact: true }).click();
         await page.locator('[data-cb-action=asignar]').click(); const form = page.locator('#cbActionForm');
         await form.locator('[name=contenedor_id]').selectOption('container'); await form.locator('[name=linea_id]').selectOption('line');
         await form.locator('[name=cantidad]').fill('50.125'); await form.locator('[name=motivo]').fill('Reserva comercial confirmada por el cliente');

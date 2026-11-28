@@ -31,4 +31,30 @@
 @endforeach
 <label><span>Zona horaria de los cutoffs</span><input name="zona_horaria" placeholder="America/Santiago" maxlength="80" required></label><label><span>Respaldo de la reserva</span><textarea name="respaldo" minlength="10" maxlength="1000" required></textarea></label><fieldset class="cx-form__wide"><legend>Contenedores previstos</legend><p>La referencia interna permite planificar antes de conocer el número. El formato ingresado no acredita registro BIC ni verificación oficial.</p><div id="cbContainers"></div><button type="button" id="cbAddContainer" class="secondary-button">Agregar contenedor</button></fieldset><label id="cbReason"><span>Motivo de modificación</span><textarea name="motivo" minlength="10" maxlength="1000"></textarea></label><p class="form-error cx-form__wide" data-cc-error role="alert"></p></div><footer class="cx-dialog__actions"><button type="submit" class="primary-button">Guardar borrador</button></footer></form></dialog>
 <dialog id="cbDetail" class="cx-dialog cx-dialog--ancho"><header class="cx-dialog__heading"><h2 id="cbTitle">Booking</h2><button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button></header><div class="cx-dialog__body"><p id="cbState" class="cx-status"></p><div id="cbActions" class="cx-acciones"></div><div id="cbHeader"></div><h3>Contenedores y cantidades acordadas</h3><div id="cbAssignments" class="cx-table-scroll"></div><h3>Despachos operativos vinculados</h3><p>La evidencia capturada conserva el estado observado al vincular; el estado actual se consulta al abrir o actualizar.</p><button type="button" id="cbRefresh" class="secondary-button">Actualizar estado operativo</button><div id="cbLinks" class="cx-table-scroll"></div><details><summary>Historial de decisiones</summary><div id="cbHistory"></div><div id="cbHistoryPages" class="cx-acciones"></div></details></div></dialog>
+<dialog id="cbItinerary" class="cx-dialog cx-dialog--ancho">
+    <header class="cx-dialog__heading">
+        <h2>Itinerarios en línea</h2>
+        <button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button>
+    </header>
+    <div class="cx-dialog__body">
+        <p id="cbItineraryRoute"></p>
+        <form id="cbItineraryForm" class="cx-form">
+            <label><span>Carga disponible desde</span><input name="desde" type="date" required></label>
+            <label><span>Buscar zarpes hasta</span><input name="hasta" type="date" required></label>
+            <fieldset class="cx-form__wide">
+                <legend>Puertos para buscar alternativas al mismo destino</legend>
+                <div class="cx-casillas">
+                    @foreach (\App\Comex\Comercial\ItinerariosPublicos::PUERTOS as $codigo => $nombre)
+                        <label><input type="checkbox" name="puertos" value="{{ $codigo }}" @checked(in_array($codigo, ['CLSAI', 'CLVAP']))><span>{{ $nombre }}</span></label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <div class="cx-form__wide">
+                <button type="submit" class="primary-button">Consultar itinerarios</button>
+                <p id="cbItineraryStatus" class="cx-status" role="status"></p>
+            </div>
+        </form>
+        <div id="cbItineraryResults"></div>
+    </div>
+</dialog>
 <dialog id="cbAction" class="cx-dialog"><form id="cbActionForm"><header class="cx-dialog__heading"><h2 id="cbActionTitle">Acción del booking</h2><button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button></header><div class="cx-form"><div id="cbActionFields" class="cx-form__wide"></div><label class="cx-form__wide"><span>Motivo y respaldo</span><textarea name="motivo" minlength="10" maxlength="1000" required></textarea></label><p class="form-error cx-form__wide" data-cc-error role="alert"></p></div><footer class="cx-dialog__actions"><button type="submit" class="primary-button">Confirmar acción</button></footer></form></dialog></body></html>

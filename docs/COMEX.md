@@ -114,6 +114,22 @@ datos del embarque (nave, contenedor, sello, recibidor, destino, booking) y los 
 pallets descartados o reemplazados no se incluyen; si un envase no tiene kilos por caja, la
 línea queda sin kilos y el total lo advierte.
 
+### Itinerarios en línea
+
+En **Bookings y contenedores**, los perfiles que gestionan reservas comerciales pueden
+consultar el zarpe, el arribo y los cortes publicados para la nave, el viaje y el puerto
+del booking. La comparación incluye la fuente oficial y la hora de consulta. Se muestran
+las discrepancias sin modificar la reserva.
+
+La misma consulta busca alternativas reefer desde San Antonio, Valparaíso, San Vicente y
+Coronel al puerto de destino de la reserva. Pide el rango de zarpes y presenta las alternativas
+por puerto de salida, con los arribos más próximos primero. El cupo se confirma con la
+naviera. Los cortes publicados usan la hora local de Chile.
+
+La búsqueda usa la conexión Anthropic de Oficina con dominios de navieras y terminales,
+hasta cuatro búsquedas web por consulta y el presupuesto mensual compartido. Durante
+quince minutos se reutiliza el resultado de una misma consulta.
+
 ## Permisos
 
 | Capacidad | Quién |
