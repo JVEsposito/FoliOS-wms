@@ -12,6 +12,7 @@ use App\Models\OrigenValidacion;
 use App\Models\Pais;
 use App\Models\PerfilAcceso;
 use App\Models\PlanOperacional;
+use App\Models\Puerto;
 use App\Models\RetencionLoteSag;
 use App\Models\TareaMovimiento;
 use App\Models\Temporada;
@@ -255,7 +256,8 @@ class RetencionesLoteSagApiTest extends TestCase
         $this->enviarAlAnden($ctx, $carga, $general);
         $ruta = '/api/cargas/'.$carga->id;
         $alertas = $this->conToken($ctx['tokenOficina'])->getJson($ruta)->assertOk()
-            ->assertJsonPath('data.salida_restringida_sag', true)->json('data.alertas_sag');
+            ->assertJsonPath('data.salida_restringida_sag', true)
+            ->assertJsonPath('data.puede_completar_destino_cierre', false)->json('data.alertas_sag');
         $porLote = collect($alertas)->keyBy('lote');
         $this->assertArrayNotHasKey('10056', $porLote);
         $this->assertTrue($porLote['10057']['bloquea_salida']);
@@ -293,6 +295,72 @@ class RetencionesLoteSagApiTest extends TestCase
         $this->conToken($ctx['tokenOficina'])->getJson('/api/cargas/'.$nuevaCarga->id)->assertOk()
             ->assertJsonPath('data.alertas_sag.0.destino', 'Perú')
             ->assertJsonPath('data.alertas_sag.0.cajas_lote', 10);
+    }
+
+    public function test_completa_destinos_al_cerrar_solo_si_sag_autoriza_la_salida(): void
+    {
+        config(['despacho.cierre_exige_pallets_cargados' => false]);
+        $ctx = $this->crearContextoFrio(2, 'SAGCIERRE');
+        $cliente = $this->cliente('COMPLETAR DESTINO');
+        $folio = $this->trazar($ctx['folios'][0], $cliente, '10056', 10);
+        $otroFolio = $this->trazar($ctx['folios'][1], $cliente, '10056', 10);
+        $carga = $this->crearCargaPublicada($ctx['despachador'], $ctx['anden'], [$folio, $otroFolio]);
+        $paises = Pais::whereIn('iso_alpha2', ['CN', 'PE', 'RU'])->get()->keyBy('iso_alpha2');
+        $china = Puerto::create(['pais_id' => $paises['CN']->id, 'codigo' => 'CNTST', 'nombre' => 'Puerto China prueba']);
+        $peru = Puerto::create(['pais_id' => $paises['PE']->id, 'codigo' => 'PETST', 'nombre' => 'Puerto Perú prueba']);
+        $embarque = Embarque::create([
+            'temporada_id' => $carga->temporada_id, 'cliente_id' => $cliente->id, 'carga_id' => $carga->id,
+            'codigo' => 'EMB-CIERRE', 'numero_correlativo' => 98765, 'fecha_programada' => now()->toDateString(),
+            'hora_programada' => '12:00', 'intervalo_minutos' => 60, 'modalidad' => 'maritimo', 'estado' => 'confirmado',
+            'creado_por_user_id' => $this->admin->id, 'actualizado_por_user_id' => $this->admin->id,
+        ]);
+        $pendiente = $embarque->instructivos()->create(['orden' => 1, 'numero_externo' => 'F063']);
+        $existente = $embarque->instructivos()->create([
+            'orden' => 2, 'numero_externo' => 'F064', 'pais_destino_id' => $paises['CN']->id, 'puerto_destino_id' => $china->id,
+        ]);
+        $carga->asignacionesActuales()->where('folio_id', $folio->id)->firstOrFail()->update(['instructivo_embarque_id' => $pendiente->id]);
+        $carga->asignacionesActuales()->where('folio_id', $otroFolio->id)->firstOrFail()->update(['instructivo_embarque_id' => $existente->id]);
+        $this->postJson('/api/sag/lotes-retenidos', [...$this->datos($cliente), 'todos_destinos' => false,
+            'destinos' => [['tipo' => 'pais', 'id' => $paises['PE']->id], ['tipo' => 'pais', 'id' => $paises['RU']->id]],
+        ])->assertOk();
+        $this->enviarAlAnden($ctx, $carga, $folio);
+        $this->enviarAlAnden($ctx, $carga, $otroFolio);
+        $ruta = '/api/cargas/'.$carga->id;
+        $this->conToken($ctx['token'])->getJson($ruta.'/destinos-cierre')->assertForbidden();
+        $this->conToken($ctx['tokenOficina'])->getJson($ruta)->assertOk()
+            ->assertJsonPath('data.salida_restringida_sag', true)
+            ->assertJsonPath('data.puede_completar_destino_cierre', true)
+            ->assertJsonPath('data.destino_cierre_pendiente', true);
+        $this->getJson($ruta.'/destinos-cierre')->assertOk()
+            ->assertJsonCount(1, 'instructivos')
+            ->assertJsonPath('instructivos.0.id', $pendiente->id)
+            ->assertJsonPath('instructivos.0.pais_destino_id', null);
+
+        $intento = fn (array $datos): array => [
+            'operacion_id' => (string) Str::uuid(), 'patente' => 'ABCD12', 'conductor' => 'Conductor prueba', ...$datos,
+        ];
+        $destinoChina = ['instructivo_id' => $pendiente->id, 'pais_destino_id' => $paises['CN']->id, 'puerto_destino_id' => $china->id];
+        $destinoPeru = ['instructivo_id' => $pendiente->id, 'pais_destino_id' => $paises['PE']->id, 'puerto_destino_id' => $peru->id];
+        $this->postJson($ruta.'/cerrar-despacho', $intento(['datos_embarque' => ['destino' => 'China']]))->assertUnprocessable();
+        $this->postJson($ruta.'/cerrar-despacho', $intento(['destinos_cierre' => [[...$destinoChina, 'puerto_destino_id' => $peru->id]]]))
+            ->assertUnprocessable()->assertJsonPath('message', 'Selecciona un país y un punto de destino válido para ese país.');
+        $this->postJson($ruta.'/cerrar-despacho', $intento(['destinos_cierre' => [[...$destinoPeru, 'instructivo_id' => $existente->id]]]))
+            ->assertUnprocessable()->assertJsonPath('message', 'El cierre solo permite completar datos faltantes del destino del instructivo.');
+        $bloqueo = $this->postJson($ruta.'/cerrar-despacho', $intento(['destinos_cierre' => [$destinoPeru]]))->assertUnprocessable();
+        $this->assertStringContainsString('retención para Perú', $bloqueo->json('message'));
+        $this->assertNull($carga->fresh()->cerrada_at);
+        $this->assertNull($pendiente->fresh()->pais_destino_id);
+        $this->assertNull($pendiente->fresh()->puerto_destino_id);
+        $this->assertTrue($folio->fresh()->activo);
+
+        $payload = $intento(['destinos_cierre' => [$destinoChina]]);
+        $this->postJson($ruta.'/cerrar-despacho', $payload)->assertOk()->assertJsonPath('data.estado', 'cerrada');
+        $this->postJson($ruta.'/cerrar-despacho', $payload)->assertOk()->assertJsonPath('data.estado', 'cerrada');
+        $this->assertDatabaseHas('instructivos_embarque', [
+            'id' => $pendiente->id, 'pais_destino_id' => $paises['CN']->id, 'puerto_destino_id' => $china->id,
+        ]);
+        $this->assertSame($paises['CN']->id, $existente->fresh()->pais_destino_id);
+        $this->assertFalse($folio->fresh()->activo);
     }
 
     public function test_operacion_calcula_retenciones_de_varias_cargas_en_una_lectura_y_totales_por_lote(): void

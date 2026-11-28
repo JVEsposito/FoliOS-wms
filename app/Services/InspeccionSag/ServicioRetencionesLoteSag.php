@@ -9,7 +9,6 @@ use App\Models\BloqueMercado;
 use App\Models\Carga;
 use App\Models\CargaFolio;
 use App\Models\Folio;
-use App\Models\InstructivoEmbarque;
 use App\Models\Pais;
 use App\Models\RetencionLoteSag;
 use App\Models\User;
@@ -279,7 +278,7 @@ class ServicioRetencionesLoteSag
             ? app(ServicioInstructivosCarga::class)->instructivos($carga)
             : ($carga->loadMissing('embarque.instructivos')->embarque?->instructivos ?? collect());
         $instructivos = $instructivos->keyBy('id');
-        $destinos = $this->paisesDeInstructivos($instructivos);
+        $destinos = app(ServicioInstructivosCarga::class)->paisesDestino($instructivos);
         $alertas = [];
         foreach ($asignaciones as $asignacion) {
             $instructivoId = $asignacion->instructivo_embarque_id
@@ -320,29 +319,13 @@ class ServicioRetencionesLoteSag
             : null;
     }
 
-    /** @param  Collection<string, InstructivoEmbarque>  $instructivos */
-    private function paisesDeInstructivos(Collection $instructivos): Collection
+    /** Una salida bloqueada solo por datos faltantes puede abrir el formulario de cierre. */
+    public static function permiteCompletarDestino(array $alertas): bool
     {
-        $hayDestinoHistorico = $instructivos->contains(fn (InstructivoEmbarque $i): bool => ! $i->pais_destino_id && filled($i->destino_pais));
-        $paises = Pais::query()
-            ->unless($hayDestinoHistorico, fn ($q) => $q->whereIn('id', $instructivos->pluck('pais_destino_id')->filter()))
-            ->get(['id', 'iso_alpha2', 'iso_alpha3', 'nombre_es'])->keyBy('id');
-        $normalizar = fn (?string $texto): string => Str::upper(Str::squish(Str::ascii($texto ?? '')));
+        $bloqueos = collect($alertas)->where('bloquea_salida', true);
 
-        return $instructivos->map(function (InstructivoEmbarque $instructivo) use ($paises, $normalizar): ?Pais {
-            if ($instructivo->pais_destino_id) {
-                return $paises->get($instructivo->pais_destino_id);
-            }
-            $texto = $normalizar($instructivo->destino_pais);
-            if ($texto === '') {
-                return null;
-            }
-            $coincidentes = $paises->filter(fn (Pais $pais): bool => in_array($texto, [
-                $normalizar($pais->iso_alpha2), $normalizar($pais->iso_alpha3), $normalizar($pais->nombre_es),
-            ], true));
-
-            return $coincidentes->count() === 1 ? $coincidentes->first() : null;
-        });
+        return $bloqueos->isNotEmpty() && $bloqueos->every(fn (array $alerta): bool => $alerta['destino_sin_definir']
+            && ! $alerta['todos_destinos'] && $alerta['instructivo_id'] !== null);
     }
 
     public function asegurarSalida(Carga $carga, Collection $asignaciones): void

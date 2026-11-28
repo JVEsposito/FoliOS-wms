@@ -399,6 +399,10 @@
                     <label class="field field--full"><span>Fecha y hora física de salida *</span><input name="ocurrido_at" type="datetime-local" required></label>
                     <label class="field field--full"><span>Observación de salida</span><textarea name="observacion" maxlength="1000" rows="3"></textarea></label>
                 </div>
+                <fieldset class="dispatch-document-fields" id="closeDispatchDestinations" hidden>
+                    <legend>Destinos por instructivo</legend>
+                    <div id="closeDispatchDestinationRows"></div>
+                </fieldset>
                 <fieldset class="dispatch-document-fields">
                     <legend>Datos de embarque (opcionales)</legend>
                     <p>Revisa lo precargado desde el calendario. Si los instructivos difieren, el dato queda en blanco.</p>

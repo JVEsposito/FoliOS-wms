@@ -529,7 +529,10 @@ class ServicioDespachoFrigorifico
         );
     }
 
-    /** @param array<string, string|null> $datosEmbarque */
+    /**
+     * @param  array<string, string|null>  $datosEmbarque
+     * @param  list<array{instructivo_id: string, pais_destino_id: string, puerto_destino_id: string}>  $destinosCierre
+     */
     public function cerrarDespacho(
         string $operacionId,
         Carga $carga,
@@ -539,6 +542,7 @@ class ServicioDespachoFrigorifico
         ?string $observacion = null,
         ?DateTimeInterface $ocurridoAt = null,
         array $datosEmbarque = [],
+        array $destinosCierre = [],
     ): Carga {
         $this->asegurarUuid($operacionId);
 
@@ -579,6 +583,14 @@ class ServicioDespachoFrigorifico
         if ($datosEmbarque !== []) {
             $payload['datos_embarque'] = $datosEmbarque;
         }
+        if ($destinosCierre !== []) {
+            $destinosCierre = collect($destinosCierre)->map(fn (array $destino): array => [
+                'instructivo_id' => Str::lower($destino['instructivo_id']),
+                'pais_destino_id' => Str::lower($destino['pais_destino_id']),
+                'puerto_destino_id' => Str::lower($destino['puerto_destino_id']),
+            ])->sortBy('instructivo_id')->values()->all();
+            $payload['destinos_cierre'] = $destinosCierre;
+        }
 
         $payloadHash = $this->hash($payload);
 
@@ -592,6 +604,7 @@ class ServicioDespachoFrigorifico
             $salidaAt,
             $payloadHash,
             $datosEmbarque,
+            $destinosCierre,
         ): Carga {
             app(ServicioRetencionesLoteSag::class)->bloquearTemporada($carga->temporada_id);
             $otraCarga = Carga::query()
@@ -679,6 +692,9 @@ class ServicioDespachoFrigorifico
                 throw new DomainException('La carga posee incidencias abiertas.');
             }
 
+            if ($destinosCierre !== []) {
+                app(ServicioInstructivosCarga::class)->completarDestinos($cargaBloqueada, $asignaciones, $destinosCierre);
+            }
             app(ServicioRetencionesLoteSag::class)->asegurarSalida($cargaBloqueada, $asignaciones);
 
             foreach ($asignaciones as $asignacion) {
@@ -730,6 +746,7 @@ class ServicioDespachoFrigorifico
                     'cantidad_folios' => $asignaciones->count(),
                     'cantidad_cargados' => $asignaciones->count() - $sinCargar->count(),
                     ...($datosEmbarque !== [] ? ['datos_embarque' => $datosEmbarque] : []),
+                    ...($destinosCierre !== [] ? ['destinos_cierre' => $destinosCierre] : []),
                     'sin_registro_carga' => $sinCargar->all(),
                     'salida_fisica_at' => $salidaAt->toAtomString(),
                     'registrada_at' => CarbonImmutable::now()->toAtomString(),
