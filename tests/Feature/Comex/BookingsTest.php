@@ -225,4 +225,41 @@ class BookingsTest extends TestCase
         $this->actingAs($this->conPerfil(RolUsuario::Consulta, ['comex.comercial']));
         $this->postJson($ruta.'/itinerarios', $filtros)->assertForbidden();
     }
+
+    public function test_busca_naves_desde_el_catalogo_sin_reservas_registradas(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 28)->setTime(12, 0));
+        $base = '/api/comex/comercial';
+        $this->getJson($base.'/bookings')->assertOk()->assertJsonCount(0, 'data.data');
+        $destino = $this->getJson($base.'/itinerarios/destinos?buscar=HKHKG')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.nombre', 'Hong Kong')->json('data.data.0.id');
+        $this->getJson($base.'/itinerarios/destinos?buscar=AIR-SCL')->assertOk()->assertJsonCount(0, 'data.data');
+        $aeropuerto = DB::table('puertos')->where('codigo', 'AIR-SCL')->value('id');
+
+        config(['asistente.anthropic.api_key' => 'fixture', 'asistente.anthropic.url' => 'https://anthropic.test/messages']);
+        $fuente = 'https://www.one-line.com/itinerario';
+        $salidas = [['nave' => 'Lima Express', 'viaje' => '2639W', 'naviera' => 'ONE', 'puerto_salida' => 'CLVAP',
+            'destino_publicado' => 'HKHKG', 'zarpe' => '2026-12-04', 'llegada' => '2026-12-27', 'reefer' => true, 'fuente_url' => $fuente]];
+        Http::fake(['anthropic.test/*' => Http::response(['stop_reason' => 'end_turn', 'content' => [
+            ['type' => 'web_search_tool_result', 'content' => [['type' => 'web_search_result', 'url' => $fuente]]],
+            ['type' => 'text', 'text' => json_encode(compact('salidas'), JSON_THROW_ON_ERROR),
+                'citations' => [['type' => 'web_search_result_location', 'url' => $fuente]]],
+        ]])]);
+        $filtros = ['destino_id' => $destino, 'desde' => '2026-11-28', 'hasta' => '2026-12-16', 'puertos' => ['CLVAP']];
+        $this->postJson($base.'/itinerarios', [...$filtros, 'puertos' => []])->assertUnprocessable()->assertJsonValidationErrors('puertos');
+        $this->postJson($base.'/itinerarios', [...$filtros, 'destino_id' => $aeropuerto])->assertUnprocessable()->assertJsonValidationErrors('destino_id');
+        $this->postJson($base.'/itinerarios', $filtros)->assertOk()
+            ->assertJsonCount(0, 'data.actual')
+            ->assertJsonPath('data.destino', 'Hong Kong')
+            ->assertJsonPath('data.alternativas.0.salidas.0.nave', 'Lima Express');
+        Http::assertSentCount(1);
+        Http::assertSent(function ($solicitud): bool {
+            $consulta = json_decode($solicitud['messages'][0]['content'], true, flags: JSON_THROW_ON_ERROR);
+
+            return $consulta['destino']['unlocode'] === 'HKHKG' && ! isset($consulta['nave_actual']);
+        });
+        $this->getJson($base.'/bookings')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->actingAs($this->conPerfil(RolUsuario::Consulta, ['comex.comercial']));
+        $this->postJson($base.'/itinerarios', $filtros)->assertForbidden();
+    }
 }

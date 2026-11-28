@@ -8,7 +8,10 @@
     <section class="cx-workspace">
         <header class="cx-heading" data-folios-masthead>
             <div><p class="eyebrow">COMEX · RESERVAS MARÍTIMAS</p><h1>Bookings y contenedores</h1><p>Cantidades comerciales por contenedor y evidencia de los despachos vinculados.</p></div>
-            <button type="button" class="primary-button" id="cbNew" hidden>Nuevo booking</button>
+            <div class="cx-acciones">
+                <button type="button" class="secondary-button" id="cbSearchItineraries" hidden>Itinerarios en línea</button>
+                <button type="button" class="primary-button" id="cbNew" hidden>Nuevo booking</button>
+            </div>
         </header>
         <section class="panel cx-panel cx-booking-register" data-folios-register>
             <form id="cbSearch" class="cx-filters cx-filters--una" data-folios-toolbar>
@@ -37,8 +40,9 @@
         <button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button>
     </header>
     <div class="cx-dialog__body">
-        <p id="cbItineraryRoute"></p>
+        <p id="cbItineraryRoute" hidden></p>
         <form id="cbItineraryForm" class="cx-form">
+            <div id="cbItineraryDestination" class="cx-form__wide" hidden></div>
             <label><span>Carga disponible desde</span><input name="desde" type="date" required></label>
             <label><span>Buscar zarpes hasta</span><input name="hasta" type="date" required></label>
             <fieldset class="cx-form__wide">
@@ -52,6 +56,7 @@
             <div class="cx-form__wide">
                 <button type="submit" class="primary-button">Consultar itinerarios</button>
                 <p id="cbItineraryStatus" class="cx-status" role="status"></p>
+                <p class="form-error" data-cc-error role="alert"></p>
             </div>
         </form>
         <div id="cbItineraryResults"></div>

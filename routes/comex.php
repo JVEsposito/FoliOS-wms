@@ -19,8 +19,13 @@ Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
         Route::get('/bookings/{booking}/notas', [Bookings::class, 'notas'])->whereUuid('booking');
         Route::get('/bookings/{booking}/embarques', [Bookings::class, 'embarques'])->whereUuid('booking');
         Route::get('/bookings/{booking}/historial', [Bookings::class, 'historial'])->whereUuid('booking');
-        Route::post('/bookings/{booking}/itinerarios', [Bookings::class, 'itinerarios'])
-            ->whereUuid('booking')->middleware(['can:gestionar-comercial-comex', 'throttle:comex-itinerarios']);
+        Route::middleware('can:gestionar-comercial-comex')->group(function (): void {
+            Route::get('/itinerarios/destinos', [Bookings::class, 'destinosItinerarios']);
+            Route::middleware('throttle:comex-itinerarios')->group(function (): void {
+                Route::post('/itinerarios', [Bookings::class, 'buscarItinerarios']);
+                Route::post('/bookings/{booking}/itinerarios', [Bookings::class, 'itinerarios'])->whereUuid('booking');
+            });
+        });
         Route::get('/notas', [Notas::class, 'index']);
         Route::get('/notas/{nota}', [Notas::class, 'show'])->whereUuid('nota');
         Route::get('/notas/{nota}/revisiones', [Notas::class, 'revisiones'])->whereUuid('nota');
