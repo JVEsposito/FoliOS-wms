@@ -4,6 +4,7 @@ namespace App\Comex\Http\Controllers;
 
 use App\Comex\Comercial\Bookings;
 use App\Comex\Comercial\CantidadesComerciales;
+use App\Comex\Comercial\ItinerariosPublicos;
 use App\Comex\Expediente\EmbarquesOperacion;
 use App\Comex\Models\Booking;
 use App\Comex\Models\EventoComercial;
@@ -14,6 +15,7 @@ use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 final class BookingsController extends Controller
@@ -28,6 +30,21 @@ final class BookingsController extends Controller
     public function show(Booking $booking, Bookings $g): JsonResponse
     {
         return response()->json(['data' => $g->detalle($booking)]);
+    }
+
+    public function itinerarios(Request $request, Booking $booking, ItinerariosPublicos $itinerarios): JsonResponse
+    {
+        $datos = $request->validate([
+            'desde' => ['required', 'date_format:Y-m-d'],
+            'hasta' => ['required', 'date_format:Y-m-d', 'after_or_equal:desde'],
+            'puertos' => ['present', 'array', 'list', 'max:4'],
+            'puertos.*' => ['required', 'distinct', Rule::in(array_keys(ItinerariosPublicos::PUERTOS))],
+        ]);
+        if (CarbonImmutable::parse($datos['hasta'])->isAfter(CarbonImmutable::parse($datos['desde'])->addDays(30))) {
+            throw ValidationException::withMessages(['hasta' => 'Consulta un rango de hasta 31 días.']);
+        }
+
+        return response()->json(['data' => $itinerarios->consultar($booking, $datos, $request->user())]);
     }
 
     public function guardar(Request $r, Bookings $g, ?Booking $booking = null): JsonResponse

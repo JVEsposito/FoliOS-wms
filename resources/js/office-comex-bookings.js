@@ -5,6 +5,8 @@ import { pickerHtml, preparePicker, picked } from './shared/comex-picker';
 const base = '/api/comex/comercial';
 const state = { context: null, detail: null, edit: null, operation: null, action: null, extra: {}, notes: [], generation: 0 };
 const labels = { asignar: 'Asignar cantidad de una nota', retirar_asignacion: 'Retirar asignación', confirmar: 'Confirmar booking', volver_borrador: 'Volver a borrador', vincular: 'Vincular despacho', retirar_vinculo: 'Retirar vínculo', cerrar: 'Cerrar booking', anular: 'Anular booking' };
+const itineraryFields = { zarpe: 'Zarpe', llegada: 'Arribo', cutoff_fisico: 'Fin del stacking normal reefer', cutoff_documental: 'Corte documental' };
+let itineraryGeneration = 0;
 startCommercial(async () => { state.context = await api(`${base}/contexto`); $('cbNew').hidden = !state.context.permisos.gestionar; await load(); });
 $('cbSearch').onsubmit = (e) => { e.preventDefault(); safe(load); };
 $('cbNew').onclick = () => safe(() => edit());
@@ -14,6 +16,7 @@ $('cbAddContainer').onclick = () => { addContainer(); state.operation = null; };
 document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-cb-action]'); if (!b) return;
     if (b.dataset.cbAction === 'edit') return safe(() => edit(state.detail));
+    if (b.dataset.cbAction === 'itinerarios') return openItinerary();
     safe(() => action(b.dataset.cbAction, b.dataset.id));
 });
 for (const id of ['cbForm', 'cbActionForm']) $(id).addEventListener('input', () => { state.operation = null; });
@@ -57,7 +60,8 @@ async function show(id) {
     const acts = [];
     if (manage && b.estado === 'borrador') { acts.push('edit', 'asignar'); if (state.context.permisos.aprobar) acts.push('confirmar', 'anular'); }
     if (manage && b.estado === 'confirmado') { acts.push('vincular'); if (!links.some((l) => l.activo)) acts.push('volver_borrador'); if (state.context.permisos.aprobar) acts.push('cerrar', 'anular'); }
-    $('cbActions').innerHTML = acts.map((a) => actionButton(a)).join('');
+    $('cbActions').innerHTML = acts.map((a) => actionButton(a)).join('')
+        + (manage ? '<button type="button" class="secondary-button" data-cb-action="itinerarios">Itinerarios en línea</button>' : '');
     const facts = [
         ['Ruta', `${d.origen.nombre} → ${d.destino.nombre}`],
         ['Nave / viaje', `${d.nave} / ${d.viaje}`],
@@ -73,6 +77,77 @@ async function show(id) {
     $('cbLinks').innerHTML = table(['Contenedor / embarque', 'Evidencia capturada', 'Estado operativo actual', 'Vínculo'], links.map((l) => `<tr><td>${esc(cs.find((c) => c.id === l.contenedor_id)?.referencia)}<small>${esc(l.evidencia.codigo)}</small></td><td>${esc(l.evidencia.carga?.estado || 'Sin carga')}<small>${esc(l.captured_at)}</small>${l.al_cierre ? `<small>Al cierre comercial: ${esc(l.al_cierre.evidencia.carga?.estado)}</small>` : ''}</td><td>${esc(l.actual?.carga?.estado || (l.actual ? 'Sin carga' : 'No disponible'))}<small>${l.cambio_operacion ? 'Cambió desde la captura' : 'Coincide con la captura'} · ${l.actual?.carga?.folios ?? 0} pallets</small></td><td>${l.activo ? 'Vigente' : 'Retirado'} ${manage && b.estado === 'confirmado' && l.activo && l.actual && !l.actual.carga?.salio ? actionButton('retirar_vinculo', l.id) : ''}</td></tr>`).join(''));
     await history(); open('cbDetail');
 }
+
+function openItinerary() {
+    itineraryGeneration++;
+    const form = $('cbItineraryForm');
+    form.reset();
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago' }).format(new Date());
+    const end = new Date(`${today}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 20);
+    form.elements.desde.value = today;
+    form.elements.hasta.value = end.toISOString().slice(0, 10);
+    form.querySelector('button[type="submit"]').disabled = false;
+    const { datos } = state.detail.booking;
+    $('cbItineraryRoute').textContent = `${datos.nave} · ${datos.viaje} · ${datos.origen.nombre} → ${datos.destino.nombre}`;
+    $('cbItineraryStatus').replaceChildren();
+    $('cbItineraryResults').replaceChildren();
+    open('cbItinerary');
+}
+
+function itinerarySource(source) {
+    return `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.titulo || 'Abrir fuente oficial')}</a><small>${esc(source.extracto)}</small>`;
+}
+
+function showItineraries({ actual, alternativas, destino }) {
+    const current = actual.flatMap((row) => Object.entries(itineraryFields)
+        .filter(([field]) => row.comparacion[field] !== undefined)
+        .map(([field, label]) => {
+            const change = row.comparacion[field];
+            return `<tr><td>${esc(label)}<small>${esc([row.naviera, row.terminal].filter(Boolean).join(' · '))}</small></td><td>${esc(change.booking)}</td><td>${esc(change.publicado)}</td><td>${change.coincide ? 'Coincide' : 'Revisar diferencia'}</td><td>${itinerarySource(row.fuente)}</td></tr>`;
+        })).join('');
+    const ports = alternativas.map(({ nombre, salidas }) => {
+        const rows = salidas.map((row) => `<tr>
+            <td><strong>${esc(row.nave)}</strong><small>${esc(row.viaje)} · ${esc(row.naviera)}${row.terminal ? ` · ${esc(row.terminal)}` : ''}</small></td>
+            <td>${esc(row.zarpe)}</td><td>${esc(row.llegada)}</td><td>${esc(row.cutoff_fisico || 'Por confirmar')}</td>
+            <td>${esc(row.cutoff_documental || 'Por confirmar')}</td><td>${row.reefer ? 'Cupo por confirmar' : 'Reefer y cupo por confirmar'}</td><td>${itinerarySource(row.fuente)}</td>
+        </tr>`).join('');
+        return `<h4>${esc(nombre)} → ${esc(destino)}</h4>${rows
+            ? `<div class="cx-table-scroll">${table(['Nave / viaje', 'Zarpe', 'Arribo', 'Stacking normal', 'Corte documental', 'Disponibilidad', 'Fuente'], rows)}</div>`
+            : '<p>Sin salidas con arribo publicado para los filtros elegidos.</p>'}`;
+    }).join('');
+    $('cbItineraryResults').innerHTML = `<h3>Verificación del booking</h3>${current
+        ? `<div class="cx-table-scroll">${table(['Dato', 'Booking', 'Publicado', 'Comparación', 'Fuente'], current)}</div>`
+        : '<p>Sin datos publicados para la nave, el viaje y el puerto de esta reserva.</p>'}
+        ${ports ? `<h3>Alternativas por puerto de salida</h3>${ports}` : ''}`;
+}
+
+$('cbItineraryForm').onsubmit = async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    if (button.disabled) return;
+    const generation = ++itineraryGeneration;
+    const form = new FormData(event.target);
+    button.disabled = true;
+    $('cbItineraryResults').replaceChildren();
+    $('cbItineraryStatus').textContent = 'Consultando fuentes de navieras y terminales…';
+    try {
+        const { data } = await api(`${base}/bookings/${state.detail.booking.id}/itinerarios`, 'POST', {
+            desde: form.get('desde'), hasta: form.get('hasta'), puertos: form.getAll('puertos'),
+        });
+        if (generation !== itineraryGeneration) return;
+        showItineraries(data);
+        const consultedAt = new Intl.DateTimeFormat('es-CL', {
+            dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago',
+        }).format(new Date(data.consultado_at));
+        $('cbItineraryStatus').textContent = `Consulta del ${consultedAt} (hora de Chile). Revisa la fuente antes de cambiar el booking.`;
+    } catch (error) {
+        if (generation === itineraryGeneration) $('cbItineraryStatus').textContent = error.message;
+    } finally {
+        if (generation === itineraryGeneration) button.disabled = false;
+    }
+};
+
 async function history(page = 1) {
     const r = await api(`${base}/bookings/${state.detail.booking.id}/historial?page=${page}`); $('cbHistory').innerHTML = table(['Fecha / responsable', 'Acción', 'Motivo'], r.data.data.map((e) => `<tr><td>${esc(e.created_at)}<small>${esc(e.user_nombre)}</small></td><td>${esc(labels[e.accion] || e.accion)}</td><td>${esc(e.datos.solicitud?.motivo || e.datos.motivo)}</td></tr>`).join('')); pages('cbHistoryPages', r.data, history);
 }

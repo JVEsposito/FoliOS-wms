@@ -42,7 +42,7 @@ class PresupuestoHaiku
     }
 
     /** Herramientas que gastan del tope mensual pero no son preguntas: no cuentan en el límite diario. */
-    public const FUERA_DEL_LIMITE_DIARIO = ['leer_presample'];
+    public const FUERA_DEL_LIMITE_DIARIO = ['leer_presample', 'consultar_itinerarios_comex'];
 
     /** Para lecturas fuera del asistente: basta la clave y el tope del mes, sin piloto ni límite diario. */
     public function puedeGastar(float $reservaUsd): bool
@@ -103,12 +103,14 @@ class PresupuestoHaiku
         $precio = config('asistente.precios');
         $tokens = fn (string $clave): int => (int) ($uso[$clave] ?? 0);
 
-        return round((
+        $busquedas = (int) data_get($uso, 'server_tool_use.web_search_requests', 0);
+
+        return round(((
             $tokens('input_tokens') * $precio['entrada']
             + $tokens('output_tokens') * $precio['salida']
             + $tokens('cache_read_input_tokens') * $precio['cache_lectura']
             + $tokens('cache_creation_input_tokens') * $precio['cache_escritura']
-        ) / 1_000_000, 6);
+        ) / 1_000_000) + $busquedas * $precio['busqueda_web'], 6);
     }
 
     /** @param  array<string, mixed>  $uso */

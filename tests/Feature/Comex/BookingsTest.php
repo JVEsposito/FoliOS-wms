@@ -6,9 +6,11 @@ use App\Comex\Models\BookingAsignacion;
 use App\Comex\Models\BookingDespacho;
 use App\Comex\Models\LugarComercial;
 use App\Enums\RolUsuario;
+use App\Models\LlamadaIaAsistente;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -160,5 +162,67 @@ class BookingsTest extends TestCase
         $this->postJson('/api/comex/comercial/bookings', $this->datos)->assertForbidden();
         $this->actingAs($this->conPerfil(RolUsuario::Despachador, ['comex.comercial']));
         $this->postJson('/api/comex/comercial/bookings/'.$b['booking']['id'].'/transiciones', $this->solicitud($b, 'confirmar'))->assertForbidden();
+    }
+
+    public function test_itinerarios_compara_el_booking_y_ofrece_zarpes_por_puerto_con_fuente_oficial(): void
+    {
+        $this->travelTo(now()->setDate(2026, 11, 28)->setTime(12, 0));
+        LugarComercial::findOrFail($this->datos['origen_id'])->update(['nombre' => 'San Antonio', 'codigo_externo' => 'CLSAI']);
+        LugarComercial::findOrFail($this->datos['destino_id'])->update(['nombre' => 'Hong Kong', 'pais_iso2' => 'HK', 'codigo_externo' => 'HKHKG']);
+        $b = $this->crear([
+            'nave' => 'Nave conocida', 'viaje' => '002W', 'fecha_salida' => '2026-11-30', 'fecha_llegada' => '2026-12-23',
+            'cutoff_fisico' => '2026-11-27T21:00', 'cutoff_documental' => '2026-11-27T18:00',
+        ]);
+        config(['asistente.anthropic.api_key' => 'fixture', 'asistente.anthropic.url' => 'https://anthropic.test/messages']);
+        $msc = 'https://deadline.mscchile.cl/Stacking_eng.html';
+        $one = 'https://www.one-line.com/es/itinerario-prueba';
+        $externo = 'https://sitio-no-oficial.test/itinerarios';
+        $urls = [$msc, $one, $externo];
+        $fila = ['nave' => 'Nave conocida', 'viaje' => '002W', 'naviera' => 'Naviera publicada', 'puerto_salida' => 'CLSAI',
+            'zarpe' => '2026-12-01', 'llegada' => null, 'cutoff_fisico' => '2026-11-27T21:00', 'fuente_url' => $msc];
+        $alternativa = ['nave' => 'Nave alternativa', 'viaje' => '006W', 'naviera' => 'ONE', 'puerto_salida' => 'CLVAP',
+            'destino_publicado' => 'HKHKG', 'zarpe' => '2026-12-04', 'llegada' => '2026-12-27', 'reefer' => true, 'fuente_url' => $one];
+        $salidas = [
+            $fila, $alternativa,
+            [...$alternativa, 'nave' => 'Otro puerto con arribo posterior', 'puerto_salida' => 'CLSAI', 'llegada' => '2026-12-29'],
+            [...$alternativa, 'nave' => 'Otra nave con arribo anterior', 'llegada' => '2026-12-25'],
+            [...$alternativa, 'nave' => 'Fecha sin cita nativa', 'fuente_url' => 'https://www.one-line.com/no-citada'],
+            [...$alternativa, 'nave' => 'Fuente externa', 'fuente_url' => $externo],
+            [...$alternativa, 'nave' => 'Solo transbordo', 'destino_publicado' => 'CNYTN'],
+            [...$alternativa, 'nave' => 'Puerto excluido', 'puerto_salida' => 'CLCNL'],
+            [...$alternativa, 'nave' => 'Stacking vencido', 'cutoff_fisico' => '2026-11-27T21:00'],
+            [...$alternativa, 'nave' => 'Solo carga seca', 'reefer' => false],
+        ];
+        Http::fake(['anthropic.test/*' => Http::response([
+            'stop_reason' => 'end_turn',
+            'usage' => ['server_tool_use' => ['web_search_requests' => 3]],
+            'content' => [
+                ['type' => 'text', 'text' => 'Voy a verificar las fuentes.'],
+                ['type' => 'web_search_tool_result', 'content' => array_map(fn (string $url): array => ['type' => 'web_search_result', 'url' => $url], $urls)],
+                ['type' => 'text', 'text' => json_encode(compact('salidas'), JSON_THROW_ON_ERROR),
+                    'citations' => array_map(fn (string $url): array => ['type' => 'web_search_result_location', 'url' => $url], $urls)],
+            ],
+        ])]);
+        $ruta = '/api/comex/comercial/bookings/'.$b['booking']['id'];
+        $filtros = ['desde' => '2026-11-28', 'hasta' => '2026-12-16', 'puertos' => ['CLSAI', 'CLVAP', 'CLSVE']];
+        $resultado = $this->postJson($ruta.'/itinerarios', $filtros)->assertOk()
+            ->assertJsonPath('data.actual.0.comparacion.zarpe.coincide', false)
+            ->assertJsonPath('data.actual.0.comparacion.cutoff_fisico.coincide', true)
+            ->assertJsonPath('data.actual.0.fuente.url', $msc)
+            ->assertJsonPath('data.alternativas.0.codigo', 'CLSAI')
+            ->assertJsonCount(1, 'data.alternativas.0.salidas')
+            ->assertJsonCount(2, 'data.alternativas.1.salidas')
+            ->assertJsonPath('data.alternativas.1.salidas.0.llegada', '2026-12-25')
+            ->assertJsonPath('data.alternativas.1.salidas.1.fuente.url', $one)
+            ->assertJsonCount(0, 'data.alternativas.2.salidas')->json('data');
+        $this->postJson($ruta.'/itinerarios', $filtros)->assertOk()->assertJsonPath('data', $resultado);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($peticion): bool => $peticion['tools'][0]['type'] === 'web_search_20250305'
+            && ! str_contains($peticion['messages'][0]['content'], $b['booking']['codigo']));
+        $this->assertSame(0.03, (float) LlamadaIaAsistente::query()->where('herramienta', 'consultar_itinerarios_comex')->sole()->costo_usd);
+        $this->getJson($ruta)->assertOk()->assertJsonPath('data.booking.datos.fecha_salida', '2026-11-30')
+            ->assertJsonPath('data.booking.version', $b['booking']['version']);
+        $this->actingAs($this->conPerfil(RolUsuario::Consulta, ['comex.comercial']));
+        $this->postJson($ruta.'/itinerarios', $filtros)->assertForbidden();
     }
 }
