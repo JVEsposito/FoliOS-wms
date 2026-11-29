@@ -10,7 +10,7 @@ const identity = (extra = {}) => ({ nombre: 'Supervisión Frío', rol: 'supervis
 const catalogo = {
     codigo: 'POEMP R-24', posicion_maxima: 60,
     encabezado: [
-        { clave: 'tipo_camion', etiqueta: 'Tipo de camión', tipo: 'opcion', grupo: 'operacion' },
+        { clave: 'tipo_camion', etiqueta: 'Tipo de camión', tipo: 'opcion', opciones: ['contenedor', 'thermo'], grupo: 'operacion' },
         { clave: 'exportadora', etiqueta: 'Exportadora', tipo: 'texto', grupo: 'operacion' },
         { clave: 'fecha_carga', etiqueta: 'Fecha de carga (real)', tipo: 'fecha', grupo: 'operacion' },
         { clave: 'contenedor', etiqueta: 'N° contenedor', tipo: 'texto', grupo: 'unidad' },
@@ -34,6 +34,7 @@ const catalogo = {
         { clave: 'patente', nombre: 'Placa patente', obligatoria: true, condicion: null, maximo: 3 },
         { clave: 'general', nombre: 'Otras fotos del despacho', obligatoria: false, condicion: null, maximo: 20 },
     ],
+    orientaciones: [{ clave: 'P', nombre: 'Punta' }, { clave: 'E', nombre: 'Espejo' }],
     exige_fotos: false,
 };
 const pallet = (folio, posicion, temperatura, estado = 'cargado') => ({
@@ -71,14 +72,30 @@ async function open(browser, { width = 1280, user = identity(), detail = control
         if (path.startsWith('/build/') || path.startsWith('/brand/')) {
             try { return route.fulfill({ body: readFileSync(resolve(root, `public${path}`)), contentType: ({ '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' })[extname(path)] || 'application/octet-stream' }); } catch { return route.fulfill({ status: 404 }); }
         }
-        requests.push({ path, search: url.search, method: request.method(), body: request.postData() ? request.postDataJSON() : null, auth: request.headers().authorization });
+        const multipart = request.headers()['content-type']?.startsWith('multipart/form-data');
+        const body = multipart ? request.postData() : (request.postData() ? request.postDataJSON() : null);
+        requests.push({ path, search: url.search, method: request.method(), body, auth: request.headers().authorization });
         if (path === '/api/acceso-oficina' && request.method() === 'GET') return route.fulfill({ json: { usuario: serverIdentity } });
         if (path === '/api/control-despacho/catalogo') return route.fulfill({ json: { data: catalogo } });
         if (path === '/api/control-despacho/controles') {
             const rows = url.searchParams.get('estado') === 'borrador' ? [] : [{ id: 'c1', estado: current.estado, referencia_embarque: current.referencia_embarque, carga: { id: 'g1', codigo: 'CAR-0042', estado: 'cerrada' }, embarque: 'EMB-0099', exportadora: 'Subsole', contenedor: 'MSCU1234567', tipo_camion: 'contenedor', pallets: 2, iniciado_at: current.iniciado_at, iniciado_por: 'Consolidador', cerrado_at: current.cerrado_at, cerrado_por: current.cerrado_por }];
             return route.fulfill({ json: { data: rows, meta: { current_page: 1, last_page: 1, total: rows.length } } });
         }
-        if (path === '/api/control-despacho/controles/c1') return route.fulfill({ json: { data: current } });
+        if (path === '/api/control-despacho/controles/c1') {
+            if (request.method() === 'PUT') {
+                current = { ...current, version: current.version + 1, encabezado: { ...current.encabezado, ...body.encabezado }, faltantes_cierre: [] };
+            }
+            return route.fulfill({ json: { data: current } });
+        }
+        if (path === '/api/control-despacho/controles/c1/fotos' && request.method() === 'POST') {
+            const foto = { ...current.fotos[0], id: `subida-${current.fotos.length}`, tipo: 'general' };
+            current = { ...current, fotos: [...current.fotos, foto] };
+            return route.fulfill({ status: 201, json: { data: foto } });
+        }
+        if (path === '/api/control-despacho/controles/c1/cerrar') {
+            current = { ...current, version: current.version + 1, estado: 'cerrado', cerrado_at: '2026-11-11T20:00:00Z' };
+            return route.fulfill({ json: { data: current } });
+        }
         if (path.endsWith('/miniatura') || path.endsWith('/original')) return route.fulfill({ body: pixel, contentType: 'image/png' });
         if (path === '/api/control-despacho/controles/c1/fotos.pdf') return route.fulfill({ body: Buffer.from('%PDF-1.4 fixture'), contentType: 'application/pdf' });
         if (path === '/api/control-despacho/controles/c1/planilla.xlsx') return route.fulfill({ body: Buffer.from('PK\u0003\u0004fixture'), contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -104,6 +121,49 @@ const launch = () => chromium.launch({ executablePath: process.env.PLAYWRIGHT_CH
 const capture = async (page, name) => {
     if (process.env.FOLIOS_UI_CAPTURE_DIR) await page.screenshot({ path: resolve(process.env.FOLIOS_UI_CAPTURE_DIR, `${name}.png`), fullPage: true });
 };
+
+test('completa y cierra una R-24 pendiente en Oficina con fotos guardadas', async () => {
+    const browser = await launch();
+    try {
+        const { context, page, requests, errors } = await open(browser, {
+            user: identity({ puede_registrar_control_despacho: true }),
+            detail: control({ estado: 'borrador', cerrado_at: null, faltantes_cierre: ['Indica posiciones.'],
+                pallets: [pallet('A000001', null, null, 'despachado'), pallet('A000003', null, null, 'en_anden')] }),
+        });
+        await page.locator('#dcxRows tr[data-id="c1"]').click();
+        await page.getByRole('button', { name: 'Completar planilla' }).click();
+        const editor = page.getByRole('dialog', { name: 'Completar planilla R-24' });
+        await editor.getByLabel('Nombre conductor').fill('Conductor confirmado');
+        await editor.getByText('Pallets cargados o despachados (1)').click();
+        assert.equal(await editor.getByLabel('Posición de A000003').count(), 0);
+        await editor.getByLabel('Posición de A000001').fill('3');
+        await editor.getByLabel('P/E de A000001').selectOption('E');
+        await editor.getByLabel('Temperatura de A000001').fill('0.4');
+        await editor.getByRole('button', { name: 'Guardar planilla' }).click();
+        await editor.waitFor({ state: 'hidden' });
+        const guardado = requests.find((request) => request.method === 'PUT');
+        assert.deepEqual(guardado.body.encabezado, { conductor: 'Conductor confirmado' });
+        assert.equal(guardado.body.posiciones[0].asignacion_id, 'a-A000001');
+        assert.equal(guardado.body.posiciones[0].posicion, '3');
+        assert.equal(guardado.body.posiciones[0].temperatura, '0.4');
+
+        await page.getByLabel('Categoría de las fotos').selectOption('general');
+        await page.getByLabel('Fotos guardadas').setInputFiles(['galeria-a.png', 'galeria-b.png'].map((name) => ({ name, mimeType: 'image/png', buffer: pixel })));
+        await page.getByRole('button', { name: 'Subir fotos' }).click();
+        await page.getByText('Fotos guardadas.', { exact: true }).waitFor();
+        const uploads = requests.filter((request) => request.path.endsWith('/fotos') && request.method === 'POST');
+        assert.equal(uploads.length, 2);
+        assert.match(uploads[0].body, /filename="galeria-a.png"/);
+        assert.match(uploads[1].body, /filename="galeria-b.png"/);
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: 'Cerrar planilla', exact: true }).click();
+        await page.locator('#dcxDetailState', { hasText: 'CERRADA' }).waitFor();
+        assert.equal(await page.locator('#dcxPhotoForm').isHidden(), true);
+        assert.equal(await page.locator('#dcxEdit').isHidden(), true);
+        assert.deepEqual(errors, []);
+        await context.close();
+    } finally { await browser.close(); }
+});
 
 for (const width of [1280, 390]) test(`lista las planillas y abre el detalle con inspección, pallets y fotos (${width}px)`, async () => {
     const browser = await launch();

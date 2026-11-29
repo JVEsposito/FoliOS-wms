@@ -1,4 +1,4 @@
-import { ESTADOS_PALLET, gruposEncabezado, orientacion, palletsOrdenados, palletsSinTemperatura, temperatura, termografosEncabezado, textoValor, tonoInspeccion } from './shared/dispatch-control.js';
+import { ESTADOS_PALLET, GRUPOS_ENCABEZADO, gruposEncabezado, orientacion, palletsOrdenados, palletsSinTemperatura, temperatura, termografosEncabezado, textoValor, tonoInspeccion } from './shared/dispatch-control.js';
 
 const byId = (id) => document.getElementById(id);
 const elements = {
@@ -13,10 +13,16 @@ const elements = {
     print: byId('dcxPrint'), printText: byId('dcxPrintText'), printForm: byId('dcxPrintForm'), printTemps: byId('dcxPrintTemps'), printError: byId('dcxPrintError'),
     reopen: byId('dcxReopen'), reopenForm: byId('dcxReopenForm'), reopenError: byId('dcxReopenError'),
     history: byId('dcxHistory'), historyList: byId('dcxHistoryList'),
+    edit: byId('dcxEdit'), close: byId('dcxClose'), editor: byId('dcxEditor'), editorForm: byId('dcxEditorForm'),
+    editorFields: byId('dcxEditorFields'), editorError: byId('dcxEditorError'), cancelEdit: byId('dcxCancelEdit'),
+    photoForm: byId('dcxPhotoForm'), photoType: byId('dcxPhotoType'), photoError: byId('dcxPhotoError'),
     loading: byId('officeLoading'), loadingText: byId('officeLoadingText'), toasts: byId('officeToasts'),
 };
 const keys = { token: 'estiba_wms_office_token', identity: 'estiba_wms_office_identity' };
 const state = { token: localStorage.getItem(keys.token), identity: readJson(keys.identity), catalog: null, page: 1, lastPage: 1, control: null, photoUrls: [], reopenOperation: null, tempsOperation: null };
+let editOperation = null;
+let closeOperation = null;
+let photoBatch = null;
 
 class ApiError extends Error {
     constructor(message, status = 0) { super(message); this.status = status; }
@@ -32,6 +38,8 @@ function setBusy(active, text = 'Procesando…') { elements.loadingText.textCont
 function toast(message, error = false) { const node = document.createElement('div'); node.className = `toast${error ? ' toast--error' : ''}`; node.textContent = message; elements.toasts.append(node); window.setTimeout(() => node.remove(), 5000); }
 // Permiso de la identidad guardada: arriba o dentro de «capacidades» (identidades de otras versiones).
 const can = (key) => state.identity?.[key] === true || state.identity?.capacidades?.[key] === true;
+const canEdit = (control) => control?.estado === 'borrador' && can('puede_registrar_control_despacho');
+const controlPath = (id) => `/api/control-despacho/controles/${encodeURIComponent(id)}`;
 function persist(payload) { state.token = payload.token; state.identity = payload.usuario; localStorage.setItem(keys.token, payload.token); localStorage.setItem(keys.identity, JSON.stringify(payload.usuario)); }
 function clearSession() { state.token = null; state.identity = null; localStorage.removeItem(keys.token); localStorage.removeItem(keys.identity); elements.app.classList.add('is-hidden'); elements.access.classList.remove('is-hidden'); }
 
@@ -39,7 +47,7 @@ async function request(path, options = {}) {
     const headers = new Headers(options.headers || {});
     headers.set('Accept', options.accept || 'application/json');
     if (state.token) headers.set('Authorization', `Bearer ${state.token}`);
-    if (options.body) headers.set('Content-Type', 'application/json');
+    if (typeof options.body === 'string') headers.set('Content-Type', 'application/json');
     let response;
     try { response = await fetch(path, { ...options, headers }); } catch { throw new ApiError('No fue posible conectar con el servidor.'); }
     if (!response.ok) {
@@ -83,7 +91,7 @@ async function loadList(page = state.page) {
                 <td>${escapeHtml(row.exportadora || '—')}</td>
                 <td>${escapeHtml(row.contenedor || '—')}${row.tipo_camion ? `<small>${escapeHtml(textoValor(row.tipo_camion))}</small>` : ''}</td>
                 <td>${row.pallets}</td>
-                <td><span class="dcx-chip" data-tone="${row.estado === 'cerrado' ? 'ok' : 'curso'}">${stateLabel(row.estado)}</span></td>
+                <td><span class="dcx-chip" data-tone="${row.estado === 'cerrado' ? 'ok' : 'curso'}">${stateLabel(row.estado)}</span>${row.estado === 'borrador' && row.carga.estado === 'cerrada' ? '<small>Despacho cerrado</small>' : ''}</td>
                 <td>${formatDate(row.iniciado_at)}<small>${escapeHtml(row.iniciado_por || '')}</small></td>
                 <td>${formatDate(row.cerrado_at)}<small>${escapeHtml(row.cerrado_por || '')}</small></td>
             </tr>`).join('') : '<tr><td colspan="7">No hay planillas con estos filtros.</td></tr>';
@@ -111,6 +119,8 @@ function definitionList(rows) {
 }
 
 function renderControl(control) {
+    const previousId = state.control?.id;
+    if (previousId !== control.id || state.control?.version !== control.version) closeOperation = null;
     state.control = control;
     state.reopenOperation = null;
     const catalog = state.catalog;
@@ -128,6 +138,20 @@ function renderControl(control) {
     elements.missing.hidden = control.faltantes_cierre.length === 0;
     elements.missing.innerHTML = control.faltantes_cierre.length
         ? `<strong>Para cerrar falta:</strong><ul>${control.faltantes_cierre.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : '';
+    elements.edit.hidden = !canEdit(control);
+    elements.close.hidden = !canEdit(control);
+    elements.close.disabled = control.faltantes_cierre.length > 0;
+    if (previousId !== control.id || !canEdit(control)) {
+        photoBatch = null;
+        elements.photoForm.reset();
+        elements.photoError.textContent = '';
+    }
+    elements.photoForm.hidden = !canEdit(control);
+    const currentType = elements.photoType.value;
+    elements.photoType.innerHTML = '<option value="">Selecciona categoría</option>' + catalog.tipos_foto.map(
+        (type) => `<option value="${escapeHtml(type.clave)}">${escapeHtml(type.nombre)}</option>`,
+    ).join('');
+    elements.photoType.value = currentType;
 
     const totals = control.totales;
     elements.kpis.innerHTML = [
@@ -257,6 +281,185 @@ async function download() {
     }
 }
 
+function fieldInput(field, value, attributes = '') {
+    const original = escapeHtml(value);
+    const props = `name="${escapeHtml(field.clave)}" data-original="${original}" ${attributes}`;
+    if (field.tipo === 'opcion') {
+        const options = (field.opciones || []).map((option) => `<option value="${escapeHtml(option)}"${option === value ? ' selected' : ''}>${escapeHtml(textoValor(option))}</option>`);
+        return `<select ${props}><option value="">Sin registrar</option>${options.join('')}</select>`;
+    }
+    if (field.tipo === 'nota') return `<textarea rows="3" maxlength="1000" ${props}>${original}</textarea>`;
+    const type = { fecha: 'date', hora: 'time', entero: 'number' }[field.tipo] || 'text';
+    return `<input type="${type}" value="${original}" ${type === 'number' ? 'min="0" max="100000"' : 'maxlength="150"'} ${props}>`;
+}
+
+function editFields(fields, values) {
+    return `<div class="dcx-edit-grid">${fields.map((field) => `<label><span>${escapeHtml(field.etiqueta)}</span>${fieldInput(field, values[field.clave])}</label>`).join('')}</div>`;
+}
+
+elements.edit.addEventListener('click', () => {
+    const control = state.control;
+    if (!canEdit(control)) return;
+    editOperation = null;
+    elements.editorError.textContent = '';
+    const { encabezado, inspeccion, cierre, posicion_maxima } = state.catalog;
+    const grupos = GRUPOS_ENCABEZADO.map(([clave, titulo]) => `<fieldset><legend>${titulo}</legend>${editFields(encabezado.filter((field) => field.grupo === clave), control.encabezado)}</fieldset>`);
+    const orientaciones = (state.catalog.orientaciones || []).map((row) => row.clave);
+    const palletRows = palletsOrdenados(control.pallets)
+        .filter((row) => ['cargado', 'despachado'].includes(row.estado_carga))
+        .map((row) => {
+            const position = row.posicion || {};
+            const folio = escapeHtml(row.numero_folio);
+            const number = (name, value, label, limits) => `<input type="number" name="${name}" value="${escapeHtml(value)}" data-original="${escapeHtml(value)}" aria-label="${label} de ${folio}" ${limits}>`;
+            return `<tr data-assignment="${escapeHtml(row.asignacion_id)}"><th scope="row">${folio}</th>
+                <td>${number('posicion', position.posicion, 'Posición', `min="1" max="${posicion_maxima}"`)}</td>
+                <td>${fieldInput({ clave: 'codigo_pe', tipo: 'opcion', opciones: orientaciones }, position.codigo_pe, `aria-label="P/E de ${folio}"`)}</td>
+                <td>${number('cajas', position.cajas ?? row.cajas_folio, 'Cajas', 'min="0" max="9999"')}</td>
+                <td>${number('temperatura', position.temperatura, 'Temperatura', 'min="-10" max="40" step="0.1"')}</td>
+                <td><input name="compartir_posicion" type="checkbox" aria-label="Compartir posición del folio ${folio}"></td></tr>`;
+        });
+    elements.editorFields.innerHTML = `
+        <details data-section="encabezado" open><summary>Encabezado</summary>${grupos.join('')}</details>
+        <details data-section="inspeccion"><summary>Inspección visual</summary>${editFields(inspeccion.map((field) => ({ ...field, tipo: 'opcion', opciones: ['si', 'no', 'na'] })), control.inspeccion)}</details>
+        <details><summary>Pallets cargados o despachados (${palletRows.length})</summary>${palletRows.length
+        ? `<div class="dcx-table-wrap"><table class="dcx-table"><thead><tr><th>Folio</th><th>Posición</th><th>P/E</th><th>Cajas</th><th>T° pulpa</th><th>Compartir posición</th></tr></thead><tbody>${palletRows.join('')}</tbody></table></div>`
+        : '<p>No hay pallets cargados o despachados para posicionar.</p>'}</details>
+        <details data-section="cierre"><summary>Datos de cierre</summary>${editFields(cierre, control.cierre)}</details>`;
+    elements.editor.showModal();
+});
+
+elements.cancelEdit.addEventListener('click', () => elements.editor.close());
+elements.editorForm.addEventListener('input', () => { editOperation = null; });
+elements.editorForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const control = state.control;
+    const button = event.submitter;
+    if (!canEdit(control) || button.disabled) return;
+    const changed = (container) => Object.fromEntries([...container.querySelectorAll('[data-original]')]
+        .filter((input) => input.value !== input.dataset.original)
+        .map((input) => [input.name, input.value === '' ? null : input.value]));
+    const changes = Object.fromEntries([...elements.editorFields.querySelectorAll('[data-section]')]
+        .map((section) => [section.dataset.section, changed(section)]));
+    const tipo = 'tipo_camion' in changes.encabezado ? changes.encabezado.tipo_camion : control.encabezado.tipo_camion;
+    for (const question of state.catalog.inspeccion) {
+        if (tipo && question.aplica && question.aplica !== tipo && !control.inspeccion[question.clave]
+            && !(question.clave in changes.inspeccion)) changes.inspeccion[question.clave] = 'na';
+    }
+    const positions = [];
+    elements.editorError.textContent = '';
+    for (const row of elements.editorFields.querySelectorAll('[data-assignment]')) {
+        if (!Object.keys(changed(row)).length) continue;
+        const input = row.querySelector('[name="posicion"]');
+        if (!input.value) {
+            row.closest('details').open = true;
+            elements.editorError.textContent = 'Indica la posición de cada pallet que editaste.';
+            input.focus();
+            return;
+        }
+        const values = Object.fromEntries([...row.querySelectorAll('[data-original]')].map((field) => [field.name, field.value || null]));
+        positions.push({ asignacion_id: row.dataset.assignment, ...values, compartir_posicion: row.querySelector('[name="compartir_posicion"]').checked });
+    }
+    const sections = Object.fromEntries(Object.entries(changes).filter(([, section]) => Object.keys(section).length));
+    if (positions.length) sections.posiciones = positions;
+    if (!Object.keys(sections).length) { elements.editorError.textContent = 'No hay cambios que guardar.'; return; }
+    editOperation ||= uuid();
+    button.disabled = elements.cancelEdit.disabled = true;
+    elements.editorFields.inert = true;
+    try {
+        const result = await api(controlPath(control.id), { method: 'PUT', body: JSON.stringify({ operacion_id: editOperation, version: control.version, ...sections }) });
+        elements.editor.close();
+        renderControl(result.data);
+        toast('Planilla guardada.');
+        void loadList();
+    } catch (error) {
+        elements.editorError.textContent = error.status === 409
+            ? 'Otro equipo cambió la planilla. Abre nuevamente la planilla desde la lista para revisar la versión vigente.'
+            : error.message;
+        if (error.status === 409 || error.status === 422) editOperation = null;
+    } finally {
+        button.disabled = elements.cancelEdit.disabled = false;
+        elements.editorFields.inert = false;
+    }
+});
+elements.editor.addEventListener('cancel', (event) => { if (elements.cancelEdit.disabled) event.preventDefault(); });
+
+elements.photoForm.addEventListener('change', () => { photoBatch = null; elements.photoError.textContent = ''; });
+elements.photoForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const control = state.control;
+    const button = event.submitter;
+    if (!canEdit(control) || button.disabled) return;
+    const tipo = elements.photoType.value;
+    const files = [...elements.photoForm.elements.archivos.files];
+    const maximo = state.catalog.tipos_foto.find((item) => item.clave === tipo)?.maximo;
+    if (!maximo || !files.length) return;
+    elements.photoError.textContent = '';
+    if (files.some((file) => file.size > 8 * 1024 * 1024 || file.size === 0)) {
+        elements.photoError.textContent = 'Cada foto debe pesar hasta 8 MiB y contener una imagen.';
+        return;
+    }
+    if (!photoBatch && files.length + control.fotos.filter((photo) => photo.tipo === tipo).length > maximo) {
+        elements.photoError.textContent = `Esta categoría admite hasta ${maximo} fotos. Selecciona menos archivos.`;
+        return;
+    }
+    photoBatch ||= { tipo, entries: files.map((file) => ({ file, id: uuid() })), done: 0 };
+    const batch = photoBatch;
+    button.disabled = true;
+    elements.close.disabled = true;
+    elements.photoType.disabled = elements.photoForm.elements.archivos.disabled = true;
+    try {
+        while (batch.done < batch.entries.length) {
+            const { file, id } = batch.entries[batch.done];
+            const body = new FormData();
+            body.set('archivo', file);
+            body.set('tipo', batch.tipo);
+            body.set('operacion_id', id);
+            setBusy(true, `Subiendo foto ${batch.done + 1} de ${batch.entries.length}…`);
+            await api(`${controlPath(control.id)}/fotos`, { method: 'POST', body });
+            batch.done++;
+        }
+        const detail = await api(controlPath(control.id));
+        if (state.control?.id === control.id) {
+            photoBatch = null;
+            elements.photoForm.reset();
+            renderControl(detail.data);
+            toast('Fotos guardadas.');
+        }
+    } catch (error) {
+        elements.photoError.textContent = `${batch.done} de ${batch.entries.length} fotos guardadas. ${error.message}`;
+    } finally {
+        button.disabled = false;
+        elements.photoType.disabled = elements.photoForm.elements.archivos.disabled = false;
+        elements.close.disabled = state.control?.faltantes_cierre.length > 0;
+        setBusy(false);
+    }
+});
+
+elements.close.addEventListener('click', async () => {
+    const control = state.control;
+    if (!canEdit(control) || elements.close.disabled || !window.confirm('¿Cerrar esta planilla R-24?')) return;
+    closeOperation ||= uuid();
+    elements.close.disabled = true;
+    setBusy(true, 'Cerrando planilla…');
+    try {
+        const result = await api(`${controlPath(control.id)}/cerrar`, {
+            method: 'POST', body: JSON.stringify({ operacion_id: closeOperation, version: control.version }),
+        });
+        renderControl(result.data);
+        toast('Planilla cerrada.');
+        void loadList();
+    } catch (error) {
+        toast(error.message, true);
+        if (error.status === 409 || error.status === 422) {
+            closeOperation = null;
+            try { renderControl((await api(controlPath(control.id))).data); } catch {}
+        }
+    } finally {
+        elements.close.disabled = state.control.faltantes_cierre.length > 0;
+        setBusy(false);
+    }
+});
+
 elements.printForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const control = state.control;
@@ -332,7 +535,7 @@ elements.reopenForm.addEventListener('submit', async (event) => {
             method: 'POST', body: JSON.stringify({ operacion_id: state.reopenOperation, version: control.version, motivo }),
         });
         renderControl(result.data);
-        toast('Planilla reabierta: consolidación puede corregirla desde la PDA.');
+        toast('Planilla reabierta: ya se puede editar.');
         void loadList();
     } catch (error) {
         elements.reopenError.textContent = error.message;

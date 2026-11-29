@@ -84,7 +84,7 @@ class ServicioControlDespacho
      * Guarda una o más secciones. Solo cambian los campos enviados; un campo vacío vuelve a la
      * sugerencia de FoliOS.
      *
-     * @param  array{encabezado?: array<string, mixed>, inspeccion?: array<string, mixed>, cierre?: array<string, mixed>}  $datos
+     * @param  array{encabezado?: array<string, mixed>, inspeccion?: array<string, mixed>, cierre?: array<string, mixed>, posiciones?: list<array<string, mixed>>}  $datos
      */
     public function guardar(string $operacionId, ControlDespacho $control, int $version, array $datos, User $usuario): ControlDespacho
     {
@@ -95,6 +95,10 @@ class ServicioControlDespacho
                 return $control->refresh();
             }
 
+            // Respeta el orden del carguío en PDA: carga, planilla y luego asignación.
+            if (! empty($datos['posiciones'])) {
+                Carga::query()->lockForUpdate()->findOrFail($control->carga_id);
+            }
             $bloqueado = $this->bloquear($control);
             $this->asegurarBorrador($bloqueado);
             $this->asegurarVersion($bloqueado, $version);
@@ -114,10 +118,55 @@ class ServicioControlDespacho
                 }
                 $cambios[$seccion] = $actual === [] ? null : $actual;
             }
+            if (! empty($datos['posiciones'])) {
+                $this->registrarPosicionesDocumentales($bloqueado, $datos['posiciones'], $usuario);
+            }
             $bloqueado->update($cambios);
 
             return $bloqueado->refresh();
         }, ControlDespacho::class, $control->id);
+    }
+
+    private function registrarPosicionesDocumentales(ControlDespacho $control, array $filas, User $usuario): void
+    {
+        $asignaciones = CargaFolio::query()->where('carga_id', $control->carga_id)
+            ->whereIn('id', array_column($filas, 'asignacion_id'))
+            ->whereIn('estado', [EstadoCargaFolio::Cargado->value, EstadoCargaFolio::Despachado->value])
+            ->with('folio:id,numero_folio,datos_externos')->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+        if ($asignaciones->count() !== count($filas)) {
+            throw new DomainException('Solo puedes registrar posiciones de pallets cargados o despachados de esta planilla.');
+        }
+        $anteriores = $control->posiciones()->pluck('posicion', 'carga_folio_id');
+        $posiciones = $anteriores->replace(collect($filas)->pluck('posicion', 'asignacion_id'));
+        $ocupacion = $posiciones->countBy();
+        foreach ($filas as $fila) {
+            $asignacion = $asignaciones->get($fila['asignacion_id']);
+            $posicion = (int) $fila['posicion'];
+            if ($ocupacion[$posicion] > 1 && (int) $anteriores->get($asignacion->id) !== $posicion && empty($fila['compartir_posicion'])) {
+                throw new DomainException("Confirma que el folio {$asignacion->folio->numero_folio} comparte la posición {$posicion}.");
+            }
+            $this->guardarPosicion($control, $asignacion, $usuario, [
+                'posicion' => $posicion,
+                'codigo_pe' => $fila['codigo_pe'] ?? null,
+                'cajas' => $fila['cajas'] ?? max(0, (int) ($asignacion->folio->datos_externos['cantidad_cajas'] ?? 0)),
+                'temperatura' => isset($fila['temperatura']) ? round((float) $fila['temperatura'], 1) : null,
+            ], now());
+        }
+    }
+
+    private function guardarPosicion(ControlDespacho $control, CargaFolio $asignacion, User $usuario, array $campos, DateTimeInterface $registradoAt, ?Dispositivo $dispositivo = null): void
+    {
+        PosicionControlDespacho::query()->updateOrCreate(
+            ['control_despacho_id' => $control->id, 'carga_folio_id' => $asignacion->id],
+            [
+                ...$campos,
+                'folio_id' => $asignacion->folio_id,
+                'registrado_por_user_id' => $usuario->id,
+                'registrado_desde_dispositivo_id' => $dispositivo?->id,
+                'registrado_at' => $registradoAt,
+            ],
+        );
     }
 
     /**
@@ -220,20 +269,13 @@ class ServicioControlDespacho
                 ]);
             }
 
-            PosicionControlDespacho::query()->updateOrCreate(
-                ['control_despacho_id' => $bloqueado->id, 'carga_folio_id' => $asignacion->id],
-                [
-                    'folio_id' => $folio->id,
-                    'posicion' => $posicion,
-                    'codigo_pe' => $codigoPe,
-                    'cajas' => $cajas ?? max(0, (int) (($folio->datos_externos ?? [])['cantidad_cajas'] ?? 0)),
-                    'temperatura' => $temperatura,
-                    'registrado_por_user_id' => $usuario->id,
-                    'registrado_desde_dispositivo_id' => $dispositivo->id,
-                    'registrado_at' => $leidoAt->isFuture() ? now() : $leidoAt,
-                ],
-            );
-            $bloqueado->update(['actualizado_por_user_id' => $usuario->id]);
+            $this->guardarPosicion($bloqueado, $asignacion, $usuario, [
+                'posicion' => $posicion,
+                'codigo_pe' => $codigoPe,
+                'cajas' => $cajas ?? max(0, (int) (($folio->datos_externos ?? [])['cantidad_cajas'] ?? 0)),
+                'temperatura' => $temperatura,
+            ], $leidoAt->isFuture() ? now() : $leidoAt, $dispositivo);
+            $bloqueado->update(['version' => $bloqueado->version + 1, 'actualizado_por_user_id' => $usuario->id]);
 
             return $bloqueado->refresh();
         }, ControlDespacho::class, $control->id, $numero, $dispositivo, $leidoAt);
@@ -284,7 +326,7 @@ class ServicioControlDespacho
                 }
                 $posicion->update(['temperatura' => $valor]);
             }
-            $bloqueado->update(['actualizado_por_user_id' => $usuario->id]);
+            $bloqueado->update(['version' => $bloqueado->version + 1, 'actualizado_por_user_id' => $usuario->id]);
             if ($bloqueado->estaCerrado()) {
                 $bloqueado->update(['planilla_cerrada' => collect($this->planilla->detalle($bloqueado->refresh()))->except(['fotos', 'sugerido'])->all()]);
             }
@@ -313,7 +355,7 @@ class ServicioControlDespacho
                 throw new DomainException('Ese pallet ya no está en la planilla.');
             }
             $fila->delete();
-            $bloqueado->update(['actualizado_por_user_id' => $usuario->id]);
+            $bloqueado->update(['version' => $bloqueado->version + 1, 'actualizado_por_user_id' => $usuario->id]);
 
             return $bloqueado->refresh();
         }, ControlDespacho::class, $control->id);

@@ -127,6 +127,70 @@ class ControlDespachoApiTest extends TestCase
         $this->assertDatabaseHas('carga_folios', ['folio_id' => $segundo->id, 'estado' => 'cargado']);
     }
 
+    public function test_completa_planilla_abierta_y_fotos_en_oficina_despues_de_la_salida(): void
+    {
+        Storage::fake('local');
+        $contexto = $this->crearContextoFrio(2, 'R24POST');
+        [$primero, $segundo] = $contexto['folios'];
+        $carga = $this->crearCargaPublicada($contexto['despachador'], $contexto['anden'], [$primero, $segundo]);
+        $carga->update(['numero_orden_externa' => 'R24-ATRASADA']);
+        foreach ([$primero, $segundo] as $folio) {
+            $this->enviarAlAnden($contexto, $carga, $folio);
+        }
+        [$tokenPda, $operador] = $this->consolidador('R24POST');
+        $tokenOficina = $operador->createToken('oficina-r24', ['oficina'])->plainTextToken;
+        $control = $this->iniciar($tokenPda, $carga);
+        $url = "/api/control-despacho/controles/{$control['id']}";
+        $asignaciones = collect($control['pallets'])->keyBy('numero_folio');
+        $filas = [
+            ['asignacion_id' => $asignaciones[$primero->numero_folio]['asignacion_id'], 'posicion' => 1, 'temperatura' => 0.4],
+            ['asignacion_id' => $asignaciones[$segundo->numero_folio]['asignacion_id'], 'posicion' => 2, 'codigo_pe' => 'E', 'cajas' => 80, 'temperatura' => -0.4],
+        ];
+        $guardar = fn (array $cambios = []) => $this->conToken($tokenOficina)->putJson($url, [
+            'operacion_id' => (string) Str::uuid(), 'version' => $control['version'],
+            'encabezado' => ['tipo_camion' => 'thermo', 'contenedor' => 'FIL-TEST'],
+            'inspeccion' => collect(FormularioControlDespacho::inspeccion())->map(fn (): string => 'si')->all(),
+            'cierre' => ['observaciones' => 'Completada desde oficina.'],
+            'posiciones' => $filas, ...$cambios,
+        ]);
+        $guardar()->assertUnprocessable();
+        $this->assertSame(0, $carga->eventos()->where('tipo', 'folio_cargado')->count());
+        foreach ([$primero, $segundo] as $folio) {
+            $this->conToken($contexto['token'])->postJson("/api/cargas/{$carga->id}/cargados", [
+                'operacion_id' => (string) Str::uuid(), 'numero_folio' => $folio->numero_folio,
+                'generado_dispositivo_at' => now()->toAtomString(),
+            ])->assertOk();
+        }
+        $this->conToken($contexto['tokenOficina'])->postJson("/api/cargas/{$carga->id}/cerrar-despacho", [
+            'operacion_id' => (string) Str::uuid(), 'patente' => 'ABCD12', 'conductor' => 'Conductor prueba',
+        ])->assertOk()->assertJsonPath('data.estado', 'cerrada');
+
+        $this->conToken($tokenPda)->getJson('/api/control-despacho/cargas?buscar=R24-ATRASADA')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.control.estado', 'borrador')
+            ->assertJsonPath('data.0.pallets', 2)->assertJsonPath('data.0.cargados', 2);
+        $guardar(['posiciones' => [$filas[0], [...$filas[1], 'posicion' => 1]]])->assertUnprocessable();
+        $this->assertDatabaseCount('posiciones_control_despacho', 0);
+        $guardada = $guardar()->assertOk()
+            ->assertJsonPath('data.carga.estado', 'cerrada')->assertJsonPath('data.estado', 'borrador')
+            ->assertJsonPath('data.totales.posicionados', 2)->assertJsonPath('data.cierre.observaciones', 'Completada desde oficina.')
+            ->assertJsonPath('data.faltantes_impresion', [])->json('data');
+        $guardar()->assertConflict();
+        $this->assertSame(2, $carga->eventos()->where('tipo', 'folio_cargado')->count());
+        $this->assertDatabaseHas('posiciones_control_despacho', [
+            'folio_id' => $segundo->id, 'posicion' => 2, 'registrado_desde_dispositivo_id' => null, 'registrado_por_user_id' => $operador->id,
+        ]);
+
+        $subirFoto = fn (string $token) => $this->conToken($token)->post($url.'/fotos', [
+            'operacion_id' => (string) Str::uuid(), 'tipo' => 'general', 'archivo' => UploadedFile::fake()->image('galeria.jpg'),
+        ]);
+        $subirFoto($tokenOficina)->assertCreated();
+        $subirFoto($tokenPda)->assertCreated();
+        $cerrada = $this->cerrar($tokenOficina, $control['id'], $guardada['version'])->assertOk()
+            ->assertJsonPath('data.estado', 'cerrado')->assertJsonPath('data.fotos_pdf.cantidad', 2)->json('data');
+        $guardar(['version' => $cerrada['version']])->assertUnprocessable();
+        $subirFoto($tokenOficina)->assertUnprocessable();
+    }
+
     public function test_la_planilla_abre_con_un_embarque_cuyo_destino_viene_del_catalogo(): void
     {
         $contexto = $this->crearContextoFrio(1, 'R24P');
@@ -174,7 +238,7 @@ class ControlDespachoApiTest extends TestCase
         $this->enviarAlAnden($contexto, $carga, $segundo);
         [$token, $usuario] = $this->consolidador('R24B');
         $control = $this->iniciar($token, $carga);
-        $this->posicion($token, $control['id'], $primero->numero_folio, 1)->assertOk();
+        $control = $this->posicion($token, $control['id'], $primero->numero_folio, 1)->assertOk()->json('data');
 
         $this->cerrar($token, $control['id'], $control['version'])
             ->assertUnprocessable()
@@ -189,7 +253,7 @@ class ControlDespachoApiTest extends TestCase
             'inspeccion' => $inspeccion,
             'cierre' => ['jefe_seccion' => 'Jefa Turno', 'pallets_chep_1000' => 2],
         ])->assertOk()
-            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.version', $control['version'] + 1)
             ->assertJsonPath('data.encabezado.contenedor', 'MSCU1234567')
             // Lo confirmado por el equipo reemplaza la sugerencia de FoliOS.
             ->assertJsonPath('data.encabezado.exportadora', 'Exportadora corregida')
@@ -205,9 +269,9 @@ class ControlDespachoApiTest extends TestCase
             'operacion_id' => (string) Str::uuid(), 'version' => $guardado['version'], 'inspeccion' => ['puertas' => 'quizas'],
         ])->assertUnprocessable()->assertJsonValidationErrors('inspeccion.puertas');
 
-        $this->posicion($token, $control['id'], $segundo->numero_folio, 2, ['temperatura' => 1.2])->assertOk();
+        $posicionado = $this->posicion($token, $control['id'], $segundo->numero_folio, 2, ['temperatura' => 1.2])->assertOk()->json('data');
         $carga->update(['numero_orden_externa' => 'CAMBIADA-EN-CALENDARIO']);
-        $cerrada = $this->cerrar($token, $control['id'], $guardado['version'])
+        $cerrada = $this->cerrar($token, $control['id'], $posicionado['version'])
             ->assertOk()
             ->assertJsonPath('data.estado', 'cerrado')
             ->assertJsonPath('data.referencia_embarque', 'F025')
@@ -232,10 +296,10 @@ class ControlDespachoApiTest extends TestCase
             'temperaturas' => [['posicion_id' => $pallets[$segundo->numero_folio]['posicion']['id'], 'temperatura' => 0.1]],
         ])->assertUnprocessable()->assertJsonPath('message', "La T° de pulpa del folio {$segundo->numero_folio} ya está registrada: con la planilla cerrada solo se completan las que faltan.");
         // Oficina también completa, sin PDA.
-        $this->actingAs($contexto['administrador'], 'sanctum')->postJson("/api/control-despacho/controles/{$control['id']}/temperaturas", [
+        $completa = $this->actingAs($contexto['administrador'], 'sanctum')->postJson("/api/control-despacho/controles/{$control['id']}/temperaturas", [
             'operacion_id' => (string) Str::uuid(),
             'temperaturas' => [['posicion_id' => $pallets[$primero->numero_folio]['posicion']['id'], 'temperatura' => -0.3]],
-        ])->assertOk()->assertJsonPath('data.faltantes_impresion', [])->assertJsonPath('data.estado', 'cerrado');
+        ])->assertOk()->assertJsonPath('data.faltantes_impresion', [])->assertJsonPath('data.estado', 'cerrado')->json('data');
         $this->assertEquals(-0.3, collect(ControlDespacho::query()->findOrFail($control['id'])->planilla_cerrada['pallets'])->firstWhere('numero_folio', $primero->numero_folio)['posicion']['temperatura']);
         $this->conToken($token)->get("/api/control-despacho/controles/{$control['id']}/planilla.xlsx")->assertOk();
 
@@ -248,7 +312,7 @@ class ControlDespachoApiTest extends TestCase
             'operacion_id' => (string) Str::uuid(), 'version' => $cerrada['version'], 'motivo' => 'Faltó el termógrafo',
         ])->assertForbidden();
         $this->actingAs($contexto['administrador'], 'sanctum')->postJson("/api/control-despacho/controles/{$control['id']}/reabrir", [
-            'operacion_id' => (string) Str::uuid(), 'version' => $cerrada['version'], 'motivo' => 'Faltó el termógrafo de control',
+            'operacion_id' => (string) Str::uuid(), 'version' => $completa['version'], 'motivo' => 'Faltó el termógrafo de control',
         ])->assertOk()
             ->assertJsonPath('data.estado', 'borrador')
             ->assertJsonPath('data.reaperturas.0.motivo', 'Faltó el termógrafo de control');
@@ -264,9 +328,9 @@ class ControlDespachoApiTest extends TestCase
         [$token] = $this->consolidador('R24C');
         $control = $this->iniciar($token, $carga);
         $this->posicion($token, $control['id'], $primero->numero_folio, 1, ['temperatura' => 0.5, 'cajas' => 80])->assertOk();
-        $this->posicion($token, $control['id'], $segundo->numero_folio, 24, ['codigo_pe' => 'E'])->assertOk();
+        $control = $this->posicion($token, $control['id'], $segundo->numero_folio, 24, ['codigo_pe' => 'E'])->assertOk()->json('data');
         $this->conToken($token)->putJson("/api/control-despacho/controles/{$control['id']}", [
-            'operacion_id' => (string) Str::uuid(), 'version' => 1,
+            'operacion_id' => (string) Str::uuid(), 'version' => $control['version'],
             'encabezado' => ['tipo_camion' => 'thermo', 'patente_camion' => 'abcd12', 'referencia_embarque' => 'F025'],
             'inspeccion' => ['puertas' => 'no'],
             'cierre' => ['observaciones' => 'Carga revisada sin observaciones relevantes para el cliente final.'],
@@ -351,9 +415,9 @@ class ControlDespachoApiTest extends TestCase
         $this->enviarAlAnden($contexto, $carga, $folio);
         [$token] = $this->consolidador('R24F');
         $control = $this->iniciar($token, $carga);
-        $this->posicion($token, $control['id'], $folio->numero_folio, 1, ['temperatura' => 0.2])->assertOk();
+        $control = $this->posicion($token, $control['id'], $folio->numero_folio, 1, ['temperatura' => 0.2])->assertOk()->json('data');
         $guardado = $this->conToken($token)->putJson("/api/control-despacho/controles/{$control['id']}", [
-            'operacion_id' => (string) Str::uuid(), 'version' => 1,
+            'operacion_id' => (string) Str::uuid(), 'version' => $control['version'],
             'encabezado' => ['tipo_camion' => 'thermo', 'referencia_embarque' => 'INS-778', 'termografo_1' => 'TG-1'],
             'inspeccion' => collect(FormularioControlDespacho::inspeccion())->map(fn (): string => 'si')->all(),
         ])->assertOk()->json('data');
@@ -412,9 +476,9 @@ class ControlDespachoApiTest extends TestCase
         $this->enviarAlAnden($contexto, $carga, $folio);
         [$token] = $this->consolidador('R24G');
         $control = $this->iniciar($token, $carga);
-        $this->posicion($token, $control['id'], $folio->numero_folio, 1, ['temperatura' => 0.2])->assertOk();
+        $control = $this->posicion($token, $control['id'], $folio->numero_folio, 1, ['temperatura' => 0.2])->assertOk()->json('data');
         $guardado = $this->conToken($token)->putJson("/api/control-despacho/controles/{$control['id']}", [
-            'operacion_id' => (string) Str::uuid(), 'version' => 1,
+            'operacion_id' => (string) Str::uuid(), 'version' => $control['version'],
             'encabezado' => ['tipo_camion' => 'thermo', 'patente_camion' => 'ABCD12'],
             'inspeccion' => collect(FormularioControlDespacho::inspeccion())->map(fn (): string => 'si')->all(),
         ])->assertOk()->json('data');

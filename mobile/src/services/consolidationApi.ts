@@ -34,7 +34,7 @@ export function createConsolidationApi(baseUrl: string, token: string) {
 
   return {
     catalog: async () => (await request<{ data: ConsolidationCatalog }>('/catalogo')).data,
-    loads: async () => (await request<{ data: ConsolidationLoad[] }>('/cargas')).data,
+    loads: async (buscar = '') => (await request<{ data: ConsolidationLoad[] }>(buscar ? `/cargas?buscar=${encodeURIComponent(buscar)}` : '/cargas')).data,
     detail: async (id: string) => (await request<{ data: ConsolidationControl }>(control(id))).data,
     start: async (loadId: string, operacionId: string) =>
       (await request<{ data: ConsolidationControl }>(`/cargas/${encodeURIComponent(loadId)}/control`, { method: 'POST', body: JSON.stringify({ operacion_id: operacionId }) })).data,
