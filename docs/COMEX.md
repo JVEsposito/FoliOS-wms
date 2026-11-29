@@ -123,6 +123,10 @@ la misma pantalla compara el zarpe, el arribo y los cortes publicados para la na
 y el puerto del booking. La comparación incluye la fuente oficial y la hora de consulta. Se
 muestran las discrepancias sin modificar la reserva.
 
+Si falla la consulta del catálogo operativo, Itinerarios permite usar los puertos marítimos
+incluidos con FoliOS. La pantalla identifica esa fuente y el servidor registra la excepción
+con su referencia. Los puertos incorporados localmente requieren el catálogo operativo.
+
 La misma consulta busca alternativas reefer desde San Antonio, Valparaíso, San Vicente y
 Coronel al puerto de destino de la reserva. Pide el rango de zarpes y presenta las alternativas
 por puerto de salida, con los arribos más próximos primero. El cupo se confirma con la

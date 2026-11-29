@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class BookingsTest extends TestCase
@@ -226,13 +227,29 @@ class BookingsTest extends TestCase
         $this->postJson($ruta.'/itinerarios', $filtros)->assertForbidden();
     }
 
-    public function test_busca_naves_desde_el_catalogo_sin_reservas_registradas(): void
+    public static function catalogosItinerarios(): array
+    {
+        return ['operativo' => [false], 'incluido si falla la lectura' => [true]];
+    }
+
+    #[DataProvider('catalogosItinerarios')]
+    public function test_busca_naves_desde_el_catalogo_sin_reservas_registradas(bool $usarRespaldo): void
     {
         $this->travelTo(now()->setDate(2026, 11, 28)->setTime(12, 0));
         $base = '/api/comex/comercial';
         $this->getJson($base.'/bookings')->assertOk()->assertJsonCount(0, 'data.data');
+        if ($usarRespaldo) {
+            config([
+                'comex.conexion_lectura' => 'catalogo_sin_tablas',
+                'database.connections.catalogo_sin_tablas' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+            ]);
+        }
+        $this->getJson($base.'/itinerarios/destinos')->assertOk()
+            ->assertJsonPath('catalogo', $usarRespaldo ? 'incluido' : 'operativo')
+            ->assertJsonCount(25, 'data.data');
         $destino = $this->getJson($base.'/itinerarios/destinos?buscar=HKHKG')->assertOk()
             ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.nombre', 'Hong Kong')->json('data.data.0.id');
+        $this->assertSame('HKHKG', $destino);
         $this->getJson($base.'/itinerarios/destinos?buscar=AIR-SCL')->assertOk()->assertJsonCount(0, 'data.data');
         $aeropuerto = DB::table('puertos')->where('codigo', 'AIR-SCL')->value('id');
 

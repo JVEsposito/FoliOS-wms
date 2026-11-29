@@ -29,7 +29,7 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
             if (path.endsWith('/bookings/booking')) json = { data: detail };
             if (path.endsWith('/historial')) json = p([]);
             if (path.endsWith('/notas')) json = p([{ id: 'note', folio: 'NV-1', lineas: [{ id: 'line', sku: 'CHERRY', descripcion: 'Santina 5 kg', saldo: '120', unidad: 'caja' }] }]);
-            if (path.endsWith('/itinerarios/destinos')) json = p([{ id: 'hong-kong', nombre: 'Hong Kong', codigo: 'HKHKG', pais: 'Hong Kong' }]);
+            if (path.endsWith('/itinerarios/destinos')) json = { ...p([{ id: 'HKHKG', nombre: 'Hong Kong', codigo: 'HKHKG', pais: 'Hong Kong' }]), catalogo: 'incluido' };
             if (path.endsWith('/itinerarios')) {
                 searches.push({ path, ...req.postDataJSON() });
                 const fuente = { url: 'https://www.one-line.com/es/itinerarios', titulo: 'Itinerario publicado', extracto: 'Fecha estimada' };
@@ -53,18 +53,20 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
         await page.getByText('Sin reservas para esta búsqueda.').waitFor();
         await page.locator('#cbSearchItineraries').click();
         const itinerary = page.locator('#cbItinerary[open]');
-        await itinerary.getByRole('combobox', { name: 'Puerto de destino' }).selectOption('hong-kong');
+        await itinerary.getByText('Se está usando el catálogo de puertos incluido con FoliOS.').waitFor();
+        await itinerary.getByRole('combobox', { name: 'Puerto de destino' }).selectOption('HKHKG');
         await itinerary.getByRole('button', { name: 'Consultar itinerarios' }).click();
         await itinerary.getByText('LIMA EXPRESS').waitFor();
         assert.equal(await itinerary.getByText('Verificación del booking').count(), 0);
         assert.equal(searches[0].path, '/api/comex/comercial/itinerarios');
-        assert.equal(searches[0].destino_id, 'hong-kong');
+        assert.equal(searches[0].destino_id, 'HKHKG');
         await itinerary.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
         bookings = [booking];
         await page.locator('#cbSearch button[type=submit]').click();
         await page.locator('[data-booking]').click();
         await page.locator('#cbDetail').getByRole('button', { name: 'Itinerarios en línea' }).click();
+        assert.equal(await itinerary.locator('#cbItineraryCatalogStatus').isHidden(), true);
         await itinerary.getByLabel('Carga disponible desde').fill('2026-11-28');
         await itinerary.getByLabel('Buscar zarpes hasta').fill('2026-12-16');
         await itinerary.getByLabel('San Vicente').check();

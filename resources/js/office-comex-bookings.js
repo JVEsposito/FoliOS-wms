@@ -105,14 +105,21 @@ async function openItinerary(booking = null) {
     const destination = $('cbItineraryDestination');
     destination.replaceChildren();
     destination.hidden = Boolean(booking);
+    const catalogStatus = $('cbItineraryCatalogStatus');
+    catalogStatus.hidden = true;
     $('cbItineraryStatus').replaceChildren();
     $('cbItineraryResults').replaceChildren();
     open('cbItinerary');
     if (booking) return;
 
     destination.innerHTML = pickerHtml('itineraryDestination', 'Puerto de destino');
+    const picker = destination.firstElementChild;
     try {
-        await preparePicker(destination, `${base}/itinerarios/destinos`, [], (port) => `${port.nombre} · ${port.codigo} · ${port.pais}`);
+        await preparePicker(picker, `${base}/itinerarios/destinos`, [], (port) => `${port.nombre} · ${port.codigo} · ${port.pais}`, (response) => {
+            if (!picker.isConnected) return;
+            catalogStatus.hidden = response.catalogo !== 'incluido';
+            form.querySelector('[data-cc-error]').textContent = '';
+        });
     } catch (error) {
         if (generation === itineraryGeneration) form.querySelector('[data-cc-error]').textContent = error.message;
     } finally {
