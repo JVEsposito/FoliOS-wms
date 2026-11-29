@@ -43,6 +43,7 @@
         <p id="cbItineraryRoute" hidden></p>
         <form id="cbItineraryForm" class="cx-form">
             <div id="cbItineraryDestination" class="cx-form__wide" hidden></div>
+            <p id="cbItineraryCatalogStatus" class="cx-form__wide" role="status" hidden>Se está usando el catálogo de puertos incluido con FoliOS.</p>
             <label><span>Carga disponible desde</span><input name="desde" type="date" required></label>
             <label><span>Buscar zarpes hasta</span><input name="hasta" type="date" required></label>
             <fieldset class="cx-form__wide">

@@ -4,9 +4,9 @@ namespace App\Comex\Http\Controllers;
 
 use App\Comex\Comercial\Bookings;
 use App\Comex\Comercial\CantidadesComerciales;
+use App\Comex\Comercial\CatalogoDestinosItinerario;
 use App\Comex\Comercial\ItinerariosPublicos;
 use App\Comex\Expediente\EmbarquesOperacion;
-use App\Comex\LectorOperacion;
 use App\Comex\Models\Booking;
 use App\Comex\Models\EventoComercial;
 use App\Comex\Models\NotaVenta;
@@ -14,7 +14,6 @@ use App\Comex\Models\NotaVentaRevision;
 use App\Http\Controllers\Controller;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,40 +40,28 @@ final class BookingsController extends Controller
         return response()->json(['data' => $itinerarios->consultar($booking, $datos, $request->user())]);
     }
 
-    public function buscarItinerarios(Request $request, LectorOperacion $lector, ItinerariosPublicos $itinerarios): JsonResponse
+    public function buscarItinerarios(Request $request, CatalogoDestinosItinerario $catalogo, ItinerariosPublicos $itinerarios): JsonResponse
     {
         $datos = $this->validarItinerario($request, conBooking: false);
-        $destino = $this->puertosMaritimos($lector)->where('p.id', $datos['destino_id'])->first(['p.nombre', 'p.codigo', 'pa.iso_alpha2 as pais_iso2']);
+        $destino = $catalogo->resolver($datos['destino_id']);
         if ($destino === null) {
             throw ValidationException::withMessages(['destino_id' => 'Selecciona un puerto marítimo activo del catálogo.']);
         }
 
-        return response()->json(['data' => $itinerarios->buscarSalidas((array) $destino, $datos, $request->user())]);
+        return response()->json(['data' => $itinerarios->buscarSalidas($destino, $datos, $request->user())]);
     }
 
-    public function destinosItinerarios(Request $request, LectorOperacion $lector): JsonResponse
+    public function destinosItinerarios(Request $request, CatalogoDestinosItinerario $catalogo): JsonResponse
     {
         $datos = $request->validate(['buscar' => ['nullable', 'string', 'max:100']]);
-        $destinos = $this->puertosMaritimos($lector)
-            ->when($datos['buscar'] ?? null, fn (Builder $q, string $texto): Builder => $q->where(
-                fn (Builder $q): Builder => $q->whereLike('p.nombre', '%'.$texto.'%')
-                    ->orWhereLike('p.codigo', '%'.$texto.'%')->orWhereLike('pa.nombre_es', '%'.$texto.'%'),
-            ))
-            ->orderBy('p.nombre')->orderBy('p.codigo')->paginate(25, ['p.id', 'p.nombre', 'p.codigo', 'pa.nombre_es as pais']);
 
-        return response()->json(['data' => $destinos]);
-    }
-
-    private function puertosMaritimos(LectorOperacion $lector): Builder
-    {
-        return $lector->tabla('puertos', 'p')->join('paises as pa', 'pa.id', '=', 'p.pais_id')
-            ->where('p.activo', true)->where('pa.activo', true)->where('p.tipo', 'maritimo');
+        return response()->json($catalogo->buscar($datos['buscar'] ?? null));
     }
 
     private function validarItinerario(Request $request, bool $conBooking): array
     {
         $datos = $request->validate([
-            ...($conBooking ? [] : ['destino_id' => ['required', 'uuid']]),
+            ...($conBooking ? [] : ['destino_id' => ['required', 'string', 'max:36']]),
             'desde' => ['required', 'date_format:Y-m-d'],
             'hasta' => ['required', 'date_format:Y-m-d', 'after_or_equal:desde'],
             'puertos' => [$conBooking ? 'present' : 'required', 'array', 'list', 'max:4'],
