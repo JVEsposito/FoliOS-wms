@@ -116,10 +116,12 @@ línea queda sin kilos y el total lo advierte.
 
 ### Itinerarios en línea
 
-En **Bookings y contenedores**, los perfiles que gestionan reservas comerciales pueden
-consultar el zarpe, el arribo y los cortes publicados para la nave, el viaje y el puerto
-del booking. La comparación incluye la fuente oficial y la hora de consulta. Se muestran
-las discrepancias sin modificar la reserva.
+En **Bookings y contenedores**, los perfiles que gestionan reservas comerciales pueden abrir
+**Itinerarios en línea** desde la cabecera y buscar salidas antes de crear una reserva. El
+puerto de destino se elige del catálogo marítimo de Oficina. Desde el detalle de una reserva,
+la misma pantalla compara el zarpe, el arribo y los cortes publicados para la nave, el viaje
+y el puerto del booking. La comparación incluye la fuente oficial y la hora de consulta. Se
+muestran las discrepancias sin modificar la reserva.
 
 La misma consulta busca alternativas reefer desde San Antonio, Valparaíso, San Vicente y
 Coronel al puerto de destino de la reserva. Pide el rango de zarpes y presenta las alternativas

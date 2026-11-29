@@ -10,6 +10,7 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
     const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
     try {
         const context = await browser.newContext(); const writes = []; const searches = []; const errors = [];
+        let bookings = [];
         const identity = { nombre: 'Comercial de prueba', rol: 'despachador', puede_consultar_comercial_comex: true, modulos_acceso: ['comex.comercial'] };
         const booking = { id: 'booking', codigo: 'BK-PRUEBA', cliente: { nombre: 'Cliente' }, gestion: 'servicio', estado: 'borrador', version: 1, datos: { nave: 'Nave de prueba', viaje: 'Viaje de prueba', naviera: { razon_social: 'Naviera' }, forwarder: { razon_social: 'Forwarder' }, origen: { nombre: 'Puerto CL' }, destino: { nombre: 'Puerto CN' } } };
         const detail = { booking, contenedores: [{ id: 'container', referencia: 'CONT-1', numero: 'MSKU1234567', tipo: '40RH' }], asignaciones: [], vinculos: [] };
@@ -24,12 +25,13 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
             let json = {};
             if (path === '/api/acceso-oficina') json = { usuario: identity };
             if (path.endsWith('/contexto')) json = { permisos: { gestionar: true, aprobar: false }, data: {} };
-            if (path === '/api/comex/comercial/bookings') json = p([booking]);
+            if (path === '/api/comex/comercial/bookings') json = p(bookings);
             if (path.endsWith('/bookings/booking')) json = { data: detail };
             if (path.endsWith('/historial')) json = p([]);
             if (path.endsWith('/notas')) json = p([{ id: 'note', folio: 'NV-1', lineas: [{ id: 'line', sku: 'CHERRY', descripcion: 'Santina 5 kg', saldo: '120', unidad: 'caja' }] }]);
+            if (path.endsWith('/itinerarios/destinos')) json = p([{ id: 'hong-kong', nombre: 'Hong Kong', codigo: 'HKHKG', pais: 'Hong Kong' }]);
             if (path.endsWith('/itinerarios')) {
-                searches.push(req.postDataJSON());
+                searches.push({ path, ...req.postDataJSON() });
                 const fuente = { url: 'https://www.one-line.com/es/itinerarios', titulo: 'Itinerario publicado', extracto: 'Fecha estimada' };
                 json = { data: {
                     consultado_at: '2026-11-28T15:00:00-03:00', destino: 'Puerto CN',
@@ -47,9 +49,22 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
             return route.fulfill({ json });
         });
         const page = await context.newPage(); page.on('pageerror', (e) => errors.push(e.message));
-        await page.goto('http://localhost/oficina/comex/bookings'); await page.locator('[data-booking]').click();
-        await page.getByRole('button', { name: 'Itinerarios en línea' }).click();
+        await page.goto('http://localhost/oficina/comex/bookings');
+        await page.getByText('Sin reservas para esta búsqueda.').waitFor();
+        await page.locator('#cbSearchItineraries').click();
         const itinerary = page.locator('#cbItinerary[open]');
+        await itinerary.getByRole('combobox', { name: 'Puerto de destino' }).selectOption('hong-kong');
+        await itinerary.getByRole('button', { name: 'Consultar itinerarios' }).click();
+        await itinerary.getByText('LIMA EXPRESS').waitFor();
+        assert.equal(await itinerary.getByText('Verificación del booking').count(), 0);
+        assert.equal(searches[0].path, '/api/comex/comercial/itinerarios');
+        assert.equal(searches[0].destino_id, 'hong-kong');
+        await itinerary.getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+        bookings = [booking];
+        await page.locator('#cbSearch button[type=submit]').click();
+        await page.locator('[data-booking]').click();
+        await page.locator('#cbDetail').getByRole('button', { name: 'Itinerarios en línea' }).click();
         await itinerary.getByLabel('Carga disponible desde').fill('2026-11-28');
         await itinerary.getByLabel('Buscar zarpes hasta').fill('2026-12-16');
         await itinerary.getByLabel('San Vicente').check();
@@ -57,7 +72,7 @@ test('busca itinerarios por puerto y conserva el UUID de asignación al reintent
         await itinerary.getByText('Revisar diferencia').waitFor();
         await itinerary.getByText('LIMA EXPRESS').waitFor();
         await itinerary.getByText('Cupo por confirmar').waitFor();
-        assert.deepEqual(searches, [{ desde: '2026-11-28', hasta: '2026-12-16', puertos: ['CLSAI', 'CLVAP', 'CLSVE'] }]);
+        assert.deepEqual(searches[1], { path: '/api/comex/comercial/bookings/booking/itinerarios', desde: '2026-11-28', hasta: '2026-12-16', puertos: ['CLSAI', 'CLVAP', 'CLSVE'] });
         assert.equal(await itinerary.getByRole('link', { name: 'Itinerario publicado' }).count(), 2);
         assert.deepEqual(writes, []);
         await itinerary.getByRole('button', { name: 'Cerrar', exact: true }).click();
