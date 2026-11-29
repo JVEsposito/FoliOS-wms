@@ -480,6 +480,7 @@ class EstructuraOficinaTest extends TestCase
             $this->assertSame(1, $xpath->query('//header[@data-office-shell-header]//*[@data-office-workday]')->length, $path);
             $this->assertSame(1, $xpath->query('//*[@data-office-menu]')->length, $path);
             $this->assertSame(1, $xpath->query('//select[@data-office-theme-select]')->length, $path);
+            $this->assertSame(1, $xpath->query('//template[@data-office-theme-mascots]')->length, $path);
             $this->assertSame(0, $xpath->query('//*[@id="officeThemeSelector"]')->length, $path);
             $this->assertSame(1, $xpath->query('//a[@aria-current="page"]')->length, $path);
             $this->assertSame(0, $xpath->query('//*[@data-office-shell]//button[not(@type)]')->length, $path);

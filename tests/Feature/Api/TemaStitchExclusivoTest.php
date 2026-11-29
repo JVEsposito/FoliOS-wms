@@ -17,11 +17,11 @@ class TemaStitchExclusivoTest extends TestCase
 
     private const RUTA = '/api/oficina/tema-personal/personal-stitch';
 
-    public function test_solo_las_dos_cuentas_asignadas_reciben_stitch_y_su_css_privado(): void
+    public function test_solo_las_tres_cuentas_asignadas_reciben_stitch_y_su_css_privado(): void
     {
         Storage::fake('local');
         $perfil = PerfilAcceso::where('predeterminado', true)->where('rol_base', RolUsuario::SupervisorFrio)->firstOrFail();
-        $cuentas = User::factory()->count(2)->create(['rol' => RolUsuario::SupervisorFrio, 'perfil_acceso_id' => $perfil->id]);
+        $cuentas = User::factory()->count(3)->create(['rol' => RolUsuario::SupervisorFrio, 'perfil_acceso_id' => $perfil->id]);
         $ajeno = User::factory()->create(['rol' => RolUsuario::SupervisorFrio, 'perfil_acceso_id' => $perfil->id]);
         $administrador = User::factory()->create(['rol' => RolUsuario::Administrador]);
         $this->getJson(self::RUTA)->assertUnauthorized();
