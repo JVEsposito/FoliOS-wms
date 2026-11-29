@@ -1075,3 +1075,74 @@ button.cx-kpi:focus-visible,
         justify-self: start;
     }
 }
+
+/* Itinerarios: pestañas, resumen explicado y tabla de salidas (docs/COMEX.md § Itinerarios). */
+.cx-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.cx-tabs [role='tab'] {
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: var(--surface-muted);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+}
+
+.cx-tabs [role='tab'][aria-selected='true'] {
+    border-color: var(--info-text);
+    background: var(--info-bg);
+    color: var(--info-text);
+    font-weight: 600;
+}
+
+.cx-itinerario-busqueda {
+    align-items: end;
+}
+
+.cx-resumen {
+    display: grid;
+    gap: 6px;
+    margin: 12px 0;
+    padding: 12px 16px 12px 32px;
+    border-radius: 10px;
+    background: var(--surface-muted);
+}
+
+.cx-resumen__clave {
+    font-weight: 600;
+}
+
+.cx-resumen__alerta {
+    color: var(--warning-text);
+}
+
+.cx-vencido {
+    color: var(--danger-text);
+    text-decoration: line-through;
+}
+
+.cx-diferencias summary {
+    color: var(--warning-text);
+    cursor: pointer;
+}
+
+#ciSalidas input,
+#ciSalidas select,
+#ciSalidas textarea {
+    width: 100%;
+    min-width: 9rem;
+}
+
+#ciResultados .cx-chip {
+    white-space: normal;
+}
+
+.cx-workspace > #ccMessage:empty {
+    display: none;
+}

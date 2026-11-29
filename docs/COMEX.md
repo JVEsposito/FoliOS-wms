@@ -114,27 +114,77 @@ datos del embarque (nave, contenedor, sello, recibidor, destino, booking) y los 
 pallets descartados o reemplazados no se incluyen; si un envase no tiene kilos por caja, la
 línea queda sin kilos y el total lo advierte.
 
-### Itinerarios en línea
+### Itinerarios y stacking
 
-En **Bookings y contenedores**, los perfiles que gestionan reservas comerciales pueden abrir
-**Itinerarios en línea** desde la cabecera y buscar salidas antes de crear una reserva. El
-puerto de destino se elige del catálogo marítimo de Oficina. Desde el detalle de una reserva,
-la misma pantalla compara el zarpe, el arribo y los cortes publicados para la nave, el viaje
-y el puerto del booking. La comparación incluye la fuente oficial y la hora de consulta. Se
-muestran las discrepancias sin modificar la reserva.
+**Itinerarios y stacking** (`/oficina/comex/itinerarios`) es una base de salidas armada con
+los PDF que envían los forwarders y las navieras: itinerarios de temporada y cuadros de
+stacking por nave. Tiene tres pestañas.
 
-Si falla la consulta del catálogo operativo, Itinerarios permite usar los puertos marítimos
-incluidos con FoliOS. La pantalla identifica esa fuente y el servidor registra la excepción
-con su referencia. Los puertos incorporados localmente requieren el catálogo operativo.
+**Fuentes PDF.** Quien gestiona reservas sube un PDF. Claude (la conexión Anthropic de
+Oficina, con el presupuesto mensual compartido y fuera del límite diario de preguntas) lo
+transcribe: emisor, versión y fecha del documento; por cada nave y puerto chileno de salida,
+el viaje, el servicio, las navieras, el zarpe, el estado (programada, zarpó, cancelada) y los
+arribos con su tránsito; las ventanas de stacking, late y extra late; los cortes documentales
+por alcance (China, Hong Kong, otros destinos), y las reglas semanales escritas bajo cada
+cuadro («Stacking: desde jueves 08:00 hasta sábado 21:00»). Claude solo transcribe:
 
+- FoliOS revisa lo leído. Son **errores** (impiden publicar) un arribo anterior al zarpe, un
+  tránsito de más de 80 días (casi siempre un año mal escrito en el cuadro), un puerto de
+  salida que no es chileno del catálogo y la falta de nave, zarpe o fecha de arribo. Son
+  **avisos** un tránsito que no calza con el T.T. del cuadro, un zarpe lejos de la fecha del
+  documento, un puerto fuera del catálogo y las salidas repetidas.
+- Los puertos se reconocen en el catálogo marítimo aunque el PDF los nombre distinto
+  («Ningbo» es Ningbo-Zhoushan, CNNGB; «SAI» es San Antonio).
+- La persona revisa y corrige en la misma pantalla (nave, viaje, puerto, zarpe, estado y
+  arribos; puede agregar o quitar salidas) y publica. Sin conexión a la IA, o si la lectura
+  falla, el PDF queda guardado y las salidas se ingresan a mano.
+- Publicar una fuente reemplaza la publicada del mismo emisor y tipo cuyos zarpes se cruzan
+  con los suyos, y guarda el resumen de cambios (salidas nuevas, quitadas y con zarpe, estado
+  o arribos distintos). Un documento con fecha anterior a la versión publicada no la
+  reemplaza. Un cuadro de stacking de las semanas 48 y 49 no reemplaza el de las semanas 50 y
+  51. Una fuente en revisión se descarta y una publicada se retira, siempre con motivo; nada se
+  borra y el PDF queda disponible. Subir el mismo PDF otra vez abre la fuente existente.
+
+**Buscar salidas.** Se elige el destino (código UN/LOCODE o nombre), el rango de zarpes y,
+si se quiere, un puerto de salida; por omisión se buscan todos. FoliOS junta lo que publican
+las distintas fuentes sobre el mismo zarpe (misma nave y puerto, zarpes a 7 días o menos; o
+el mismo puerto, día, destino y naviera con naves distintas) y prevalece el documento más
+reciente. Cada salida muestra el arribo al destino y el tránsito, el estado de la recepción
+**en el momento de la consulta** (stacking, late o extra late abierto hasta tal hora, por
+abrir, cerrada o por confirmar), las ventanas y los cortes documentales (vencidos tachados),
+las fuentes y las diferencias entre ellas. Las ventanas publicadas para la nave en un cuadro
+de stacking prevalecen; si no hay, se estiman con la regla semanal del servicio y se marcan
+como estimadas.
+
+Encima de la tabla, un resumen calculado por FoliOS (sin IA) explica el resultado: cuántas
+salidas hay y desde qué puertos; los puertos sin salidas al destino y los servicios
+cancelados; la salida que llega primero; la que zarpa después y llega antes; las que reciben
+carga en este momento; las que todavía reciben carga con el corte documental vencido, y las
+que tienen datos distintos entre fuentes. Si se eligió un puerto sin salidas, avisa cuántas
+hay desde los demás. Si no hay salidas en el rango, indica la anterior y la siguiente.
+
+**Destinos.** Ficha de los destinos con salidas desde hoy: cuántas, desde qué puertos, el
+tránsito mínimo y máximo, la próxima salida y las navieras.
+
+Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
+los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
+incorporados localmente requieren el catálogo operativo.
+
+La consulta la ve quien consulta Comex comercial; subir, revisar, publicar y dar de baja
+fuentes lo hace quien gestiona reservas. Las fechas y horas son las locales de Chile. El cupo y
+los horarios se confirman siempre con la naviera.
+
+### Verificar un booking en línea
+
+Desde el detalle de una reserva, **Ver salidas en itinerarios** abre la base con el destino
+de la reserva, y **Verificar en línea** compara el zarpe, el arribo y los cortes publicados en
+los sitios de navieras y terminales para la nave, el viaje y el puerto del booking, con la
+fuente oficial y la hora de consulta. Se muestran las discrepancias sin modificar la reserva.
 La misma consulta busca alternativas reefer desde San Antonio, Valparaíso, San Vicente y
-Coronel al puerto de destino de la reserva. Pide el rango de zarpes y presenta las alternativas
-por puerto de salida, con los arribos más próximos primero. El cupo se confirma con la
-naviera. Los cortes publicados usan la hora local de Chile.
-
-La búsqueda usa la conexión Anthropic de Oficina con dominios de navieras y terminales,
-hasta cuatro búsquedas web por consulta y el presupuesto mensual compartido. Durante
-quince minutos se reutiliza el resultado de una misma consulta.
+Coronel. Usa la conexión Anthropic de Oficina con hasta cuatro búsquedas web por consulta y
+reutiliza el resultado de una misma consulta durante quince minutos. La API de destinos de
+esta búsqueda (`/itinerarios/destinos`) usa los puertos incluidos con FoliOS si falla el
+catálogo operativo, e informa esa fuente en `catalogo`.
 
 ## Permisos
 

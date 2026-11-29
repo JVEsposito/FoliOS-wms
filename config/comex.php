@@ -32,4 +32,11 @@ return [
     // Rango máximo del panel, en días.
     'dias_maximos_panel' => 93,
 
+    // Base de itinerarios: lectura de PDF con la conexión Anthropic de Oficina. La lectura
+    // de un cuadro de temporada completo tarda alrededor de un minuto.
+    'itinerarios' => [
+        'tokens_lectura' => (int) env('COMEX_ITINERARIOS_TOKENS', 16000),
+        'segundos_lectura' => (int) env('COMEX_ITINERARIOS_SEGUNDOS', 150),
+    ],
+
 ];

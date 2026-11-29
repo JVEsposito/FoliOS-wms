@@ -9,7 +9,7 @@
         <header class="cx-heading" data-folios-masthead>
             <div><p class="eyebrow">COMEX · RESERVAS MARÍTIMAS</p><h1>Bookings y contenedores</h1><p>Cantidades comerciales por contenedor y evidencia de los despachos vinculados.</p></div>
             <div class="cx-acciones">
-                <button type="button" class="secondary-button" id="cbSearchItineraries" hidden>Itinerarios en línea</button>
+                <a class="secondary-button" id="cbSearchItineraries" href="/oficina/comex/itinerarios">Itinerarios y stacking</a>
                 <button type="button" class="primary-button" id="cbNew" hidden>Nuevo booking</button>
             </div>
         </header>
@@ -36,14 +36,13 @@
 <dialog id="cbDetail" class="cx-dialog cx-dialog--ancho"><header class="cx-dialog__heading"><h2 id="cbTitle">Booking</h2><button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button></header><div class="cx-dialog__body"><p id="cbState" class="cx-status"></p><div id="cbActions" class="cx-acciones"></div><div id="cbHeader"></div><h3>Contenedores y cantidades acordadas</h3><div id="cbAssignments" class="cx-table-scroll"></div><h3>Despachos operativos vinculados</h3><p>La evidencia capturada conserva el estado observado al vincular; el estado actual se consulta al abrir o actualizar.</p><button type="button" id="cbRefresh" class="secondary-button">Actualizar estado operativo</button><div id="cbLinks" class="cx-table-scroll"></div><details><summary>Historial de decisiones</summary><div id="cbHistory"></div><div id="cbHistoryPages" class="cx-acciones"></div></details></div></dialog>
 <dialog id="cbItinerary" class="cx-dialog cx-dialog--ancho">
     <header class="cx-dialog__heading">
-        <h2>Itinerarios en línea</h2>
+        <h2>Verificar en línea</h2>
         <button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button>
     </header>
     <div class="cx-dialog__body">
-        <p id="cbItineraryRoute" hidden></p>
+        <p id="cbItineraryRoute"></p>
+        <p class="cx-form__nota">Busca en los sitios de las navieras la nave y el viaje de esta reserva. Para ver todas las salidas a un destino, usa «Ver salidas en itinerarios».</p>
         <form id="cbItineraryForm" class="cx-form">
-            <div id="cbItineraryDestination" class="cx-form__wide" hidden></div>
-            <p id="cbItineraryCatalogStatus" class="cx-form__wide" role="status" hidden>Se está usando el catálogo de puertos incluido con FoliOS.</p>
             <label><span>Carga disponible desde</span><input name="desde" type="date" required></label>
             <label><span>Buscar zarpes hasta</span><input name="hasta" type="date" required></label>
             <fieldset class="cx-form__wide">

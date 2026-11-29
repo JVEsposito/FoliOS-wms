@@ -42,7 +42,7 @@ class PresupuestoHaiku
     }
 
     /** Herramientas que gastan del tope mensual pero no son preguntas: no cuentan en el límite diario. */
-    public const FUERA_DEL_LIMITE_DIARIO = ['leer_presample', 'consultar_itinerarios_comex'];
+    public const FUERA_DEL_LIMITE_DIARIO = ['leer_presample', 'consultar_itinerarios_comex', 'leer_itinerario_pdf'];
 
     /** Para lecturas fuera del asistente: basta la clave y el tope del mes, sin piloto ni límite diario. */
     public function puedeGastar(float $reservaUsd): bool

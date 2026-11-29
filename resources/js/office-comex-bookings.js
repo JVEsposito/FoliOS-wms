@@ -10,12 +10,11 @@ let itineraryGeneration = 0;
 let itineraryBooking = null;
 startCommercial(async () => {
     state.context = await api(`${base}/contexto`);
-    $('cbNew').hidden = $('cbSearchItineraries').hidden = !state.context.permisos.gestionar;
+    $('cbNew').hidden = !state.context.permisos.gestionar;
     await load();
 });
 $('cbSearch').onsubmit = (e) => { e.preventDefault(); safe(load); };
 $('cbNew').onclick = () => safe(() => edit());
-$('cbSearchItineraries').onclick = () => openItinerary();
 $('cbRows').onclick = (e) => { const b = e.target.closest('[data-booking]'); if (b) safe(() => show(b.dataset.booking)); };
 $('cbRefresh').onclick = () => safe(() => show(state.detail.booking.id));
 $('cbAddContainer').onclick = () => { addContainer(); state.operation = null; };
@@ -66,8 +65,10 @@ async function show(id) {
     const acts = [];
     if (manage && b.estado === 'borrador') { acts.push('edit', 'asignar'); if (state.context.permisos.aprobar) acts.push('confirmar', 'anular'); }
     if (manage && b.estado === 'confirmado') { acts.push('vincular'); if (!links.some((l) => l.activo)) acts.push('volver_borrador'); if (state.context.permisos.aprobar) acts.push('cerrar', 'anular'); }
+    const itinerarios = new URLSearchParams({ destino: d.destino.codigo_externo || d.destino.nombre, ...(d.fecha_salida ? { desde: d.fecha_salida, hasta: d.fecha_salida } : {}) });
     $('cbActions').innerHTML = acts.map((a) => actionButton(a)).join('')
-        + (manage ? '<button type="button" class="secondary-button" data-cb-action="itinerarios">Itinerarios en línea</button>' : '');
+        + `<a class="secondary-button" href="/oficina/comex/itinerarios?${esc(itinerarios)}">Ver salidas en itinerarios</a>`
+        + (manage ? '<button type="button" class="secondary-button" data-cb-action="itinerarios">Verificar en línea</button>' : '');
     const facts = [
         ['Ruta', `${d.origen.nombre} → ${d.destino.nombre}`],
         ['Nave / viaje', `${d.nave} / ${d.viaje}`],
@@ -84,8 +85,10 @@ async function show(id) {
     await history(); open('cbDetail');
 }
 
-async function openItinerary(booking = null) {
-    const generation = ++itineraryGeneration;
+// Verificación en línea del booking: compara la nave y el viaje con los sitios de navieras.
+// Las salidas por destino se consultan en la base de itinerarios (/oficina/comex/itinerarios).
+function openItinerary(booking) {
+    ++itineraryGeneration;
     itineraryBooking = booking;
     const form = $('cbItineraryForm');
     form.reset();
@@ -94,44 +97,18 @@ async function openItinerary(booking = null) {
     end.setUTCDate(end.getUTCDate() + 20);
     form.elements.desde.value = today;
     form.elements.hasta.value = end.toISOString().slice(0, 10);
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = !booking;
-    const route = $('cbItineraryRoute');
-    route.hidden = !booking;
-    if (booking) {
-        const { datos } = booking;
-        route.textContent = `${datos.nave} · ${datos.viaje} · ${datos.origen.nombre} → ${datos.destino.nombre}`;
-    }
-    const destination = $('cbItineraryDestination');
-    destination.replaceChildren();
-    destination.hidden = Boolean(booking);
-    const catalogStatus = $('cbItineraryCatalogStatus');
-    catalogStatus.hidden = true;
+    const { datos } = booking;
+    $('cbItineraryRoute').textContent = `${datos.nave} · ${datos.viaje} · ${datos.origen.nombre} → ${datos.destino.nombre}`;
     $('cbItineraryStatus').replaceChildren();
     $('cbItineraryResults').replaceChildren();
     open('cbItinerary');
-    if (booking) return;
-
-    destination.innerHTML = pickerHtml('itineraryDestination', 'Puerto de destino');
-    const picker = destination.firstElementChild;
-    try {
-        await preparePicker(picker, `${base}/itinerarios/destinos`, [], (port) => `${port.nombre} · ${port.codigo} · ${port.pais}`, (response) => {
-            if (!picker.isConnected) return;
-            catalogStatus.hidden = response.catalogo !== 'incluido';
-            form.querySelector('[data-cc-error]').textContent = '';
-        });
-    } catch (error) {
-        if (generation === itineraryGeneration) form.querySelector('[data-cc-error]').textContent = error.message;
-    } finally {
-        if (generation === itineraryGeneration) button.disabled = false;
-    }
 }
 
 function itinerarySource(source) {
     return `<a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.titulo || 'Abrir fuente oficial')}</a><small>${esc(source.extracto)}</small>`;
 }
 
-function showItineraries({ actual, alternativas, destino }, withBooking) {
+function showItineraries({ actual, alternativas, destino }) {
     const current = actual.flatMap((row) => Object.entries(itineraryFields)
         .filter(([field]) => row.comparacion[field] !== undefined)
         .map(([field, label]) => {
@@ -148,9 +125,9 @@ function showItineraries({ actual, alternativas, destino }, withBooking) {
             ? `<div class="cx-table-scroll">${table(['Nave / viaje', 'Zarpe', 'Arribo', 'Stacking normal', 'Corte documental', 'Disponibilidad', 'Fuente'], rows)}</div>`
             : '<p>Sin salidas con arribo publicado para los filtros elegidos.</p>'}`;
     }).join('');
-    const comparison = withBooking ? `<h3>Verificación del booking</h3>${current
+    const comparison = `<h3>Verificación del booking</h3>${current
         ? `<div class="cx-table-scroll">${table(['Dato', 'Booking', 'Publicado', 'Comparación', 'Fuente'], current)}</div>`
-        : '<p>Sin datos publicados para la nave, el viaje y el puerto de esta reserva.</p>'}` : '';
+        : '<p>Sin datos publicados para la nave, el viaje y el puerto de esta reserva.</p>'}`;
     $('cbItineraryResults').innerHTML = `${comparison}${ports ? `<h3>Alternativas por puerto de salida</h3>${ports}` : ''}`;
 }
 
@@ -161,22 +138,15 @@ $('cbItineraryForm').onsubmit = async (event) => {
     const generation = ++itineraryGeneration;
     const form = new FormData(event.target);
     const booking = itineraryBooking;
-    const destination = booking ? null : picked($('cbItineraryDestination'))[0];
-    if (!booking && form.getAll('puertos').length === 0) {
-        $('cbItineraryStatus').textContent = 'Selecciona al menos un puerto de salida.';
-        return;
-    }
     button.disabled = true;
     $('cbItineraryResults').replaceChildren();
     $('cbItineraryStatus').textContent = 'Consultando fuentes de navieras y terminales…';
     try {
-        const endpoint = booking ? `${base}/bookings/${booking.id}/itinerarios` : `${base}/itinerarios`;
-        const { data } = await api(endpoint, 'POST', {
+        const { data } = await api(`${base}/bookings/${booking.id}/itinerarios`, 'POST', {
             desde: form.get('desde'), hasta: form.get('hasta'), puertos: form.getAll('puertos'),
-            ...(booking ? {} : { destino_id: destination }),
         });
         if (generation !== itineraryGeneration) return;
-        showItineraries(data, Boolean(booking));
+        showItineraries(data);
         const consultedAt = new Intl.DateTimeFormat('es-CL', {
             dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago',
         }).format(new Date(data.consultado_at));
