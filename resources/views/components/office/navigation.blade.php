@@ -273,6 +273,11 @@
         </div>
     </aside>
 
+    {{-- Las cabeceras propias de cada módulo reutilizan la misma decoración del tema. --}}
+    <template data-office-theme-mascots>
+        <x-office.theme-mascots />
+    </template>
+
     @include('office.partials.communications')
 
     <dialog id="officeProfileDialog" class="estiba-office-profile" aria-labelledby="officeProfileTitle" aria-describedby="officeProfileHelp">

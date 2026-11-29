@@ -13,6 +13,114 @@ for (const pose of ['saludo', 'asomado', 'descanso', 'salto']) {
     css = css.replace(`__FOLIOS_TEMA_STITCH_${pose.toUpperCase()}__`, `url("data:image/png;base64,${readFileSync(resolve(root, `resources/temas-oficina/personal-stitch-${pose}.png`)).toString('base64')}")`);
 }
 
+// Se ejecutan la navegación y el shell compilados. Las entradas de negocio se omiten:
+// esta regresión recorre las cabeceras reales y la aplicación autenticada del tema.
+for (const [ruta, archivo, titulo, restringido] of [
+    ['/oficina/frigorifico', 'frigorifico.html', 'Resumen de Frigorífico', true],
+    ['/oficina/validacion/repaletizajes', 'repaletizajes.html', 'Repaletizajes', true],
+    ['/oficina/frigorifico/camaras', 'camaras.html', 'Cámaras PT', true],
+    ['/oficina/materiales/items', 'items.html', 'Ítems', false],
+    ['/oficina/accesos', 'accesos.html', 'Accesos, temporada y clientes', false],
+    ['/oficina/comex/bookings', 'bookings.html', 'Bookings y contenedores', false],
+]) {
+    test(`Stitch decora la cabecera propia de ${titulo} sin depender de Operación ahora`, async () => {
+        const manifest = JSON.parse(readFileSync(resolve(root, 'public/build/manifest.json'), 'utf8'));
+        const negocios = new Set(Object.entries(manifest)
+            .filter(([path, entry]) => entry.isEntry && path.endsWith('.js') && path !== 'resources/js/office-navigation.js')
+            .map(([, entry]) => `/build/${entry.file}`));
+        const browser = await chromium.launch({
+            executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+            args: ['--no-sandbox', '--disable-gpu', ...(process.env.FOLIOS_BROWSER_SINGLE_PROCESS ? ['--single-process'] : [])],
+        });
+        try {
+            const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+            const token = '41|sesionDePruebaStitch';
+            const preferencias = {
+                temas_oficina: ['personal-stitch'],
+                temas_oficina_personales: { 'personal-stitch': { nombre: 'Stitch · Experimento 626', color: '#081a32', claro: false } },
+            };
+            const identidad = {
+                nombre: 'Usuario autorizado', rol: restringido ? 'consulta' : 'administrador', ...preferencias,
+                puede_consultar_panel_gerencial: false,
+                puede_consultar_validaciones_pallet: true,
+                puede_consultar_repaletizajes: true,
+                ambito_camaras: 'productos',
+                ...(restringido ? { modulos_acceso: ['frigorifico.validacion', 'frigorifico.camaras'] } : {}),
+            };
+            await page.addInitScript(({ token, identidad }) => {
+                localStorage.setItem('estiba_wms_office_token', token);
+                localStorage.setItem('estiba_wms_office_identity', JSON.stringify(identidad));
+                localStorage.setItem('estiba_wms_office_theme', 'personal-stitch');
+                localStorage.setItem('estiba_wms_office_admin_theme', 'personal-stitch');
+            }, { token, identidad });
+            await page.route('http://localhost/**', route => {
+                const pathname = new URL(route.request().url()).pathname;
+                if (pathname === ruta) return route.fulfill({ path: resolve(root, 'storage/app/ui/oficina', archivo) });
+                if (negocios.has(pathname)) return route.fulfill({ contentType: 'text/javascript', body: '' });
+                if (pathname.startsWith('/build/') || pathname.startsWith('/brand/')) return route.fulfill({ path: resolve(root, `public${pathname}`) });
+                if (pathname === '/api/oficina/tema-personal/personal-stitch') {
+                    assert.equal(route.request().headers().authorization, `Bearer ${token}`);
+                    return route.fulfill({ contentType: 'text/css', body: css });
+                }
+                if (pathname === '/api/oficina/contexto') return route.fulfill({ json: { data: {
+                    planta: 'Planta de prueba', temporada: { codigo: 'TEMP-2627' }, ...preferencias,
+                    jornada: { fecha_jornada: '2026-11-29', turno_operativo: 'A' },
+                } } });
+                return route.fulfill({ status: 404, body: '' });
+            });
+            await page.goto(`http://localhost${ruta}`);
+            await page.waitForFunction(() => document.documentElement.dataset.officePersonalTheme === 'personal-stitch');
+            const cabecera = page.locator('[data-folios-masthead]').first();
+            await cabecera.locator(':scope > .office-theme-mascots').waitFor();
+            assert.equal(await cabecera.locator(':scope > .office-theme-mascots').count(), 1);
+            assert.equal(await cabecera.locator('.office-theme-mascots__figure').count(), 3);
+            assert.equal(await cabecera.locator('.office-theme-mascots').getAttribute('aria-hidden'), 'true');
+            if (restringido) assert.equal(await page.locator('[data-office-key="operacion-ahora"]').isVisible(), false);
+
+            for (const width of [1440, 1024, 390]) {
+                await page.setViewportSize({ width, height: 1080 });
+                assert.equal(await cabecera.getByRole('heading', { name: titulo, exact: true }).isVisible(), true);
+                const limites = await cabecera.boundingBox();
+                const dibujo = cabecera.locator('.office-theme-mascots');
+                const caja = await dibujo.boundingBox();
+                assert.ok(caja && caja.width > 0 && caja.height > 0);
+                assert.ok(caja.x >= limites.x && caja.x + caja.width <= limites.x + limites.width + 1
+                    && caja.y >= limites.y && caja.y + caja.height <= limites.y + limites.height + 1,
+                'Los dibujos permanecen dentro de la cabecera, también en módulos con ancho mínimo propio');
+                assert.equal(await dibujo.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+                const fondos = await dibujo.locator('span').evaluateAll(elements => elements.map(el => getComputedStyle(el).backgroundImage));
+                assert.ok(fondos.every(fondo => fondo.startsWith('url("data:image/png;base64,')));
+                for (const control of await cabecera.locator('h1, p, button, a, input, select').all()) {
+                    if (!await control.isVisible()) continue;
+                    const rect = await control.boundingBox();
+                    assert.ok(!rect || rect.x + rect.width <= caja.x || rect.x >= caja.x + caja.width
+                        || rect.y + rect.height <= caja.y || rect.y >= caja.y + caja.height,
+                    `Los dibujos no cubren texto ni controles de ${titulo} a ${width}px`);
+                }
+                const boton = cabecera.locator('button:visible').first();
+                if (await boton.count()) await boton.click({ trial: true });
+                if (process.env.FOLIOS_UI_CAPTURE_DIR) await page.screenshot({
+                    path: resolve(process.env.FOLIOS_UI_CAPTURE_DIR, `stitch-cabecera-${archivo.replace('.html', '')}-${width}.png`),
+                });
+            }
+
+            const selector = page.getByRole('combobox', { name: 'Tema de Oficina' });
+            await selector.selectOption('light-professional');
+            assert.equal(await cabecera.locator('.office-theme-mascots').isVisible(), false);
+            await selector.selectOption('dark-industrial');
+            assert.equal(await cabecera.locator('.office-theme-mascots').isVisible(), false);
+            await selector.selectOption('personal-stitch');
+            await cabecera.locator('.office-theme-mascots').waitFor();
+            await page.evaluate(() => window.EstibaOfficeNavigation.refresh());
+            assert.equal(await cabecera.locator(':scope > .office-theme-mascots').count(), 1);
+            await page.emulateMedia({ media: 'print' });
+            assert.equal(await cabecera.locator('.office-theme-mascots').isVisible(), false);
+        } finally {
+            await browser.close();
+        }
+    });
+}
+
 function luminance(rgb) {
     return rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number).map(value => {
         const v = value / 255;

@@ -169,6 +169,16 @@ export function initializeOfficeShell() {
     const root = shell();
     if (!root || initialized) return;
     initialized = true;
+    // Algunas páginas usan la cabecera-etiqueta y otras declaran su propia cabecera.
+    // La decoración no depende de los permisos de Operación ahora y no se duplica.
+    const mascots = root.querySelector('template[data-office-theme-mascots]');
+    if (mascots) {
+        document.querySelectorAll('.office-app [data-folios-masthead]').forEach((heading) => {
+            if (!heading.querySelector(':scope > .office-theme-mascots')) {
+                heading.append(mascots.content.cloneNode(true));
+            }
+        });
+    }
     const header = root.querySelector('[data-office-shell-header]');
     const menu = field('menu');
     const menuLabel = field('menu-label');

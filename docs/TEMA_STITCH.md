@@ -8,6 +8,10 @@ No contienen controles, no interceptan clics y no se imprimen. Las seis poses so
 Las tres figuras de la cabecera son diferentes entre sí; las otras ocupan el logo, el
 lateral y la firma. No se usan figuras 3D.
 
+La navegación compartida completa las cabeceras propias de cada módulo que declaran
+`data-folios-masthead`, incluidos los resúmenes por área. Reutiliza las mismas figuras sin
+duplicarlas en las cabeceras que ya las incluyen. No requiere acceso a Operación ahora.
+
 ## Asignación exclusiva
 
 Después de incorporar este cambio al servidor, ejecutar desde la raíz del proyecto:
@@ -74,8 +78,12 @@ del logotipo ni de los documentos operacionales de FoliOS.
 
 ## Verificación
 
-- API: dos cuentas permitidas, un tercero del mismo perfil y otro administrador excluidos;
+- API: tres cuentas permitidas, otro usuario del mismo perfil y otro administrador excluidos;
   hoja autenticada privada, rechazo de asignación por perfil, revocación, cambio de correo,
   IDs inválidos y preservación del catálogo y las sesiones.
-- Oficina: cabeceras de Operación ahora y Romana en 390, 1024 y 1440 px, contraste del título,
+- Oficina: Operación ahora y Romana en 390, 1024 y 1440 px, contraste del título,
   ausencia de desbordamiento horizontal y acceso al cierre de sesión.
+- Cabeceras propias: resumen de Frigorífico, Repaletizajes, Cámaras PT, Ítems, Accesos y
+  Bookings en 390, 1024 y 1440 px. Navegación real con un perfil sin Operación ahora;
+  dibujos dentro de la cabecera, sin cubrir controles ni texto, sin duplicados al cambiar
+  de tema y ocultos en los temas base y al imprimir. Se respeta el ancho mínimo de cada módulo.
