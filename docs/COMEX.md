@@ -197,6 +197,15 @@ calendario de «Operación ahora» y la pantalla de oficina (ver
   figura en embarques y en ninguna fuente indica que falta un itinerario: se pide antes de
   quedarse sin stacking. Las que coinciden muestran su zarpe y servicio.
 
+**Proyección por patrón del servicio.** Cuando las fuentes vigentes no cubren todo el rango
+buscado, *Buscar salidas* agrega zarpes **estimados, con nave por confirmar**, para los
+servicios con patrón reconocible desde un mismo puerto: al menos 3 zarpes publicados con
+cadencia semanal o quincenal (dos tercios de los intervalos a ±1 día). El tránsito estimado
+es la mediana del publicado hacia ese destino. Se muestran aparte de las salidas reales, con
+la base del cálculo, y el resumen pide el itinerario nuevo antes de reservar. La pestaña
+*Servicios* muestra en su nombre cuántos servicios y naves de embarques necesitan un
+itinerario nuevo.
+
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
 incorporados localmente requieren el catálogo operativo.

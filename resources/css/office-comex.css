@@ -1153,3 +1153,7 @@ button.cx-kpi:focus-visible,
 .cx-itinerario-planta p[data-tone="ok"] { background: var(--success-bg); color: var(--success-text); }
 .cx-itinerario-subtitulo { margin: 20px 0 4px; font-size: 1.05rem; }
 #ciServiciosLista td small, #ciPlanta td small { display: block; }
+.cx-itinerario-proyeccion h3 { margin: 18px 0 2px; font-size: 1rem; }
+.cx-itinerario-proyeccion > p { margin: 0 0 8px; color: var(--text-secondary); }
+.cx-proyectada td { font-style: italic; }
+.cx-proyectada .cx-chip { font-style: normal; }

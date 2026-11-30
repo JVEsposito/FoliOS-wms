@@ -17,7 +17,11 @@ class BaseItinerarios
 {
     private const TIPOS_VENTANA = ['stacking' => 'Stacking normal', 'late' => 'Late arrival', 'extra_late' => 'Extra late'];
 
-    public function __construct(private readonly CatalogoPuertos $puertos, private readonly FusionSalidas $fusion) {}
+    public function __construct(
+        private readonly CatalogoPuertos $puertos,
+        private readonly FusionSalidas $fusion,
+        private readonly ProyeccionServicios $proyeccion,
+    ) {}
 
     /**
      * Destino pedido por código UN/LOCODE del catálogo o por el nombre publicado en un PDF.
@@ -65,6 +69,16 @@ class BaseItinerarios
         $canceladas = $vistas->filter(fn (array $v): bool => $v['estado'] === 'cancelada'
             && ($v['zarpe'] !== null ? $v['zarpe'] >= $desde && $v['zarpe'] <= $hasta : in_array($v['semana'], $semanas, true)));
 
+        $proyectadas = $this->proyeccion->proyectar($activas, $desde, $hasta, $puertosFiltro);
+        $resumen = $this->resumen($destino, $desde, $hasta, $puertosFiltro, $salidas, $activas, $enRango, $canceladas, $vigentes, $ahora);
+        if ($proyectadas !== []) {
+            $resumen[] = ['tipo' => 'info', 'texto' => sprintf(
+                'Las fuentes no publican todo el rango: %d %s por el patrón de %s (nave por confirmar). Pide el itinerario nuevo antes de reservar.',
+                count($proyectadas), count($proyectadas) === 1 ? 'zarpe estimado' : 'zarpes estimados',
+                collect($proyectadas)->pluck('servicio')->unique()->join(', ', ' y '),
+            )];
+        }
+
         return [
             'destino' => ['nombre' => $destino['nombre'], 'unlocode' => $destino['unlocode']],
             'desde' => $desde,
@@ -72,8 +86,9 @@ class BaseItinerarios
             'puertos' => $puertosFiltro,
             'consultado_at' => $ahora->toIso8601String(),
             'fuentes' => $vigentes->map(fn (ItinerarioFuente $f): array => ['id' => $f->id, 'etiqueta' => $this->fusion->etiqueta($f)])->values()->all(),
-            'resumen' => $this->resumen($destino, $desde, $hasta, $puertosFiltro, $salidas, $activas, $enRango, $canceladas, $vigentes, $ahora),
+            'resumen' => $resumen,
             'salidas' => $salidas->all(),
+            'proyectadas' => $proyectadas,
         ];
     }
 

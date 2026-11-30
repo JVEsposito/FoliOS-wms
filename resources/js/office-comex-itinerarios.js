@@ -20,6 +20,7 @@ startCommercial(async () => {
     form.elements.desde.value = params.get('desde') || hoy();
     form.elements.hasta.value = params.get('hasta') || sumarDias(form.elements.desde.value, 21);
     await cargarCobertura();
+    void avisarServicios();
     if (params.get('destino')) {
         form.elements.destino.value = params.get('destino');
         await buscar();
@@ -52,7 +53,7 @@ async function buscar() {
     const params = new URLSearchParams({ destino: destinoElegido(form.elements.destino.value), desde: form.elements.desde.value, hasta: form.elements.hasta.value });
     if (form.elements.puerto.value) params.append('puertos[]', form.elements.puerto.value);
     $('ciSearchStatus').textContent = 'Buscando en los itinerarios publicados…';
-    $('ciResumen').replaceChildren(); $('ciResultados').replaceChildren(); $('ciFuentesVigentes').replaceChildren();
+    $('ciResumen').replaceChildren(); $('ciResultados').replaceChildren(); $('ciProyeccion').replaceChildren(); $('ciFuentesVigentes').replaceChildren();
     try {
         const { data } = await api(`${base}/salidas?${params}`);
         if (generation !== state.generation) return;
@@ -82,6 +83,14 @@ function mostrarResultados(data) {
         </tr>`;
     }).join('');
     $('ciResultados').innerHTML = data.salidas.length ? table(['Nave', 'Salida', 'Arribo a destino', 'Recepción ahora', 'Corte documental', 'Fuentes'], filas) : '';
+    const proyectadas = (data.proyectadas || []).map((p) => `<tr class="cx-proyectada">
+        <td><strong>Nave por confirmar</strong><small>${esc([p.servicio, p.navieras.join(', ')].filter(Boolean).join(' · '))}</small></td>
+        <td><strong>${esc(p.puerto_salida_nombre)}</strong><small>Zarpe estimado ${esc(fecha(p.zarpe))}</small></td>
+        <td>${p.llegada ? `<strong>${esc(fecha(p.llegada))}</strong><small>Estimado · ${esc(p.transito_dias)} días</small>` : '—'}</td>
+        <td><span class="cx-chip cx-chip--info">Estimada</span><small>${esc(p.base)}</small></td>
+    </tr>`).join('');
+    $('ciProyeccion').innerHTML = proyectadas
+        ? `<h3>Proyección por patrón del servicio</h3><p>Estimada, nave por confirmar: sirve para planificar, no para reservar.</p>${table(['Servicio', 'Salida', 'Arribo a destino', 'Base'], proyectadas)}` : '';
     $('ciFuentesVigentes').textContent = data.fuentes.length ? `Fuentes vigentes: ${data.fuentes.map((f) => f.etiqueta).join(' · ')}. El cupo y los horarios se confirman con la naviera.` : '';
 }
 
@@ -111,8 +120,20 @@ $('ciCobertura').onclick = (e) => {
 // ---------- Servicios ----------
 const datosChip = { sin_datos: ['critico', 'Sin datos'], por_vencer: ['atencion', 'Por vencer'], antigua: ['info', 'Versión antigua'], al_dia: ['ok', 'Al día'] };
 const dias = (n) => `${n > 0 ? '+' : ''}${n} día${Math.abs(n) === 1 ? '' : 's'}`;
+/** La pestaña avisa cuántos servicios necesitan un itinerario nuevo sin tener que abrirla. */
+async function avisarServicios() {
+    try {
+        const { data } = await api(`${base}/servicios`);
+        marcarServicios(data);
+    } catch { /* El aviso es opcional: la pestaña sigue funcionando al abrirla. */ }
+}
+function marcarServicios(data) {
+    const pendientes = data.servicios.filter((s) => s.estado_datos === 'por_vencer' || s.estado_datos === 'sin_datos').length + data.planta.sin_itinerario.length;
+    $('ciTabServicios').textContent = pendientes ? `Servicios (${pendientes} por pedir)` : 'Servicios';
+}
 async function cargarServicios() {
     const { data } = await api(`${base}/servicios`);
+    marcarServicios(data);
     const pendientes = data.servicios.filter((s) => s.estado_datos !== 'al_dia');
     const faltantes = data.planta.sin_itinerario;
     const avisos = [
