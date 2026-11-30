@@ -189,6 +189,18 @@ class ItinerariosBaseTest extends TestCase
             ->firstWhere('nave', 'EVER FOND');
         $this->assertSame('2026-12-02', $fond['zarpe']);
         $this->assertCount(1, $fond['discrepancias']);
+        $this->assertArrayHasKey('ventanas', $fond);
+        $this->assertArrayHasKey('cortes', $fond);
+        $this->assertContains($fond['recepcion']['estado'], ['stacking', 'late', 'extra_late', 'por_abrir', 'entre', 'cerrada', 'zarpo', 'sin_datos']);
+
+        // El calendario y la pantalla de despacho leen las naves sin ver Comex comercial.
+        $despacho = $this->conPerfil(RolUsuario::Consulta, ['frigorifico.cargas']);
+        $rango = http_build_query(['desde' => '2026-12-01', 'hasta' => '2026-12-05']);
+        $this->actingAs($despacho)->getJson(self::BASE.'/naves?'.$rango)->assertForbidden();
+        $this->actingAs($despacho)->getJson('/api/comex/despacho/naves?'.$rango)->assertOk()
+            ->assertJsonPath('data', fn (array $data): bool => collect($data)->contains('nave', 'EVER FOND'));
+        $this->actingAs($this->conPerfil(RolUsuario::Consulta, ['comex.comercial']))->getJson('/api/comex/despacho/naves?'.$rango)->assertForbidden();
+        $this->actingAs($this->administradorComex());
 
         $this->getJson(self::BASE.'/salidas?'.http_build_query(['destino' => 'USLAX', 'desde' => '2026-11-29', 'hasta' => '2026-12-31']))->assertOk()
             ->assertJsonPath('data.resumen.0.texto', fn (string $t): bool => str_starts_with($t, 'Ninguna fuente vigente publica arribos a Los Angeles. Destinos con datos: Busan, Hong Kong,'));

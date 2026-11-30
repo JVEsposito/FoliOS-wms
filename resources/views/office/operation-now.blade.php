@@ -62,6 +62,7 @@
                         <button type="button" class="operation-now-tab" role="tab" id="operationTab-camaras" aria-controls="operationPanel-camaras" aria-selected="false" tabindex="-1" data-operation-tab="camaras"><span>Cámaras</span><span class="operation-now-tab__badge" data-tab-badge="camaras" data-tone="neutral" hidden></span></button>
                         <button type="button" class="operation-now-tab" role="tab" id="operationTab-prefrio" aria-controls="operationPanel-prefrio" aria-selected="false" tabindex="-1" data-operation-tab="prefrio"><span>Prefrío</span><span class="operation-now-tab__badge" data-tab-badge="prefrio" data-tone="neutral" hidden></span></button>
                         <button type="button" class="operation-now-tab" role="tab" id="operationTab-despacho" aria-controls="operationPanel-despacho" aria-selected="false" tabindex="-1" data-operation-tab="despacho"><span>Despacho PT</span><span class="operation-now-tab__badge" data-tab-badge="despacho" data-tone="neutral" hidden></span></button>
+                        <button type="button" class="operation-now-tab" role="tab" id="operationTab-calendario" aria-controls="operationPanel-calendario" aria-selected="false" tabindex="-1" data-operation-tab="calendario" hidden><span>Calendario</span><span class="operation-now-tab__badge" data-calendar-badge data-tone="neutral" hidden></span></button>
                         <button type="button" class="operation-now-tab" role="tab" id="operationTab-personal" aria-controls="operationPanel-personal" aria-selected="false" tabindex="-1" data-operation-tab="personal"><span>Personal y equipos</span><span class="operation-now-tab__badge" data-tab-badge="personal" data-tone="neutral" hidden></span></button>
                     </div>
                 </nav>
@@ -286,6 +287,33 @@
                             </div>
                         </section>
                         <p class="operation-now-tabpanel__note">Separación: pallets acopiados juntos en la banda designada o ya en andén. Cargados: pallets leídos al subir al camión. La temperatura de pulpa del reingreso es un registro interno opcional.</p>
+                    </section>
+                    <section class="operation-now-tabpanel operation-now-tabpanel--calendario" role="tabpanel" id="operationPanel-calendario" aria-labelledby="operationTab-calendario" data-operation-panel="calendario" tabindex="0" hidden>
+                        <section class="operation-now-panel dispatch-calendar" aria-labelledby="dispatchCalendarTitle">
+                            <header class="operation-now-panel__heading dispatch-calendar__heading">
+                                <div class="operation-now-panel__title">
+                                    <x-folios.gajo area="frigorifico" :size="30" />
+                                    <div><h2 id="dispatchCalendarTitle">Calendario de despacho</h2><span>Embarques programados, avance de carga y zarpes de las naves</span></div>
+                                </div>
+                                <div class="dispatch-calendar__tools">
+                                    <div class="dispatch-calendar__view" role="group" aria-label="Vista">
+                                        <button type="button" class="secondary-button" data-calendar-view="semana" aria-pressed="true">Semana</button>
+                                        <button type="button" class="secondary-button" data-calendar-view="dia" aria-pressed="false">Día</button>
+                                    </div>
+                                    <div class="dispatch-calendar__nav" role="group" aria-label="Fechas">
+                                        <button type="button" class="secondary-button" data-calendar-move="-1" aria-label="Anterior">‹</button>
+                                        <button type="button" class="secondary-button" data-calendar-move="0">Hoy</button>
+                                        <button type="button" class="secondary-button" data-calendar-move="1" aria-label="Siguiente">›</button>
+                                    </div>
+                                    <strong class="dispatch-calendar__range" id="dispatchCalendarRange" aria-live="polite">—</strong>
+                                    <a class="secondary-button" href="/oficina/frigorifico/despacho/pantalla" target="_blank" rel="noopener">Pantalla de oficina ↗</a>
+                                </div>
+                            </header>
+                            <p class="dispatch-calendar__status" id="dispatchCalendarStatus" role="status"></p>
+                            <section class="dispatch-calendar__alerts" id="dispatchCalendarAlerts" aria-label="Alertas de embarques" hidden></section>
+                            <div class="dispatch-calendar__week" id="dispatchCalendarWeek" data-view="semana" aria-busy="true"></div>
+                            <section class="dispatch-calendar__loose" id="dispatchCalendarLoose" aria-label="Cargas activas sin embarque en estas fechas" hidden></section>
+                        </section>
                     </section>
                     <section class="operation-now-tabpanel operation-now-tabpanel--personal" role="tabpanel" id="operationPanel-personal" aria-labelledby="operationTab-personal" data-operation-panel="personal" tabindex="0" hidden>
                         <div class="operation-now-personal">

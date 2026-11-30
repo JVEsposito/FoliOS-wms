@@ -175,6 +175,12 @@ antes de la fecha del embarque y si las fuentes difieren. Es solo una ayuda del 
 backend operativo no depende de Comex, el campo sigue siendo libre y quien no consulta Comex
 comercial no ve sugerencias.
 
+**Calendario y pantalla de despacho.** `GET /api/comex/despacho/naves` entrega las mismas
+naves con sus ventanas de recepción, cortes documentales y el estado actual de la recepción,
+para quien consulta las cargas aunque no vea Comex comercial. Es solo lectura y lo usan el
+calendario de «Operación ahora» y la pantalla de oficina (ver
+`docs/INTERFAZ_OPERACION_AHORA.md`).
+
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
 incorporados localmente requieren el catálogo operativo.
