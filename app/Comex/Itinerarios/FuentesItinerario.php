@@ -58,6 +58,60 @@ class FuentesItinerario
         return $guardado;
     }
 
+    /**
+     * Horarios recibidos por API: se guarda la respuesta como archivo de respaldo, pasan por la
+     * misma revisión que un PDF y, si no hay errores, se publican y reemplazan la versión
+     * anterior de esa naviera. Con errores quedan en revisión para que alguien los mire.
+     *
+     * @return array{fuente: ItinerarioFuente, existente: bool, publicada: bool}
+     */
+    public function registrarDesdeApi(array $entrada, string $respaldo, string $nombreArchivo, User $usuario): array
+    {
+        $sha = hash('sha256', $respaldo);
+        $existente = ItinerarioFuente::query()->where('archivo_sha256', $sha)
+            ->whereNotIn('estado', [ItinerarioFuente::DESCARTADA, ItinerarioFuente::RETIRADA])->latest()->first();
+        if ($existente !== null) {
+            return ['fuente' => $existente, 'existente' => true, 'publicada' => $existente->estado === ItinerarioFuente::PUBLICADA];
+        }
+        $id = (string) Str::uuid();
+        $ruta = self::DIRECTORIO.'/'.$id.'.json';
+        if (! Storage::disk('local')->put($ruta, $respaldo)) {
+            throw new DomainException('No se pudo guardar la respuesta de la naviera.');
+        }
+        $normal = $this->normalizador->normalizar($entrada);
+        $fuente = ItinerarioFuente::query()->create([
+            ...$this->campos($normal),
+            'id' => $id,
+            'estado' => ItinerarioFuente::BORRADOR,
+            'version' => 1,
+            'origen' => 'api',
+            'archivo_ruta' => $ruta,
+            'archivo_nombre' => mb_substr($nombreArchivo, 0, 255),
+            'archivo_bytes' => strlen($respaldo),
+            'archivo_sha256' => $sha,
+            'subido_por_user_id' => $usuario->id,
+            'subido_por_nombre' => 'Sincronización por API',
+            'lectura' => ['modelo' => 'api-dcsa', 'duracion_ms' => 0, 'leido_at' => now()->toIso8601String(), 'error' => null],
+        ]);
+        if (collect($normal['problemas'])->contains('nivel', 'error') || $normal['datos']['salidas'] === []) {
+            return ['fuente' => $fuente, 'existente' => false, 'publicada' => false];
+        }
+
+        $publicada = $this->publicar($fuente, $fuente->version, $usuario);
+        // La respuesta de la API cubre toda la ventana consultada: reemplaza cualquier versión
+        // anterior de esa naviera por API, aunque sus zarpes ya no se crucen.
+        $this->esquema->transaccion(function () use ($publicada): void {
+            $anteriores = ItinerarioFuente::query()->where('origen', 'api')->where('emisor_clave', $publicada->emisor_clave)
+                ->where('estado', ItinerarioFuente::PUBLICADA)->whereKeyNot($publicada->id)->lockForUpdate()->get();
+            foreach ($anteriores as $anterior) {
+                $anterior->update(['estado' => ItinerarioFuente::REEMPLAZADA, 'reemplazada_por_id' => $publicada->id, 'version' => $anterior->version + 1]);
+                ItinerarioSalida::query()->where('fuente_id', $anterior->id)->update(['vigente' => false, 'updated_at' => now()]);
+            }
+        });
+
+        return ['fuente' => $publicada->refresh(), 'existente' => false, 'publicada' => true];
+    }
+
     /** @return array{fuente: ItinerarioFuente, existente: bool} */
     private function guardarArchivo(UploadedFile $archivo, User $usuario, ?array $correo = null): array
     {
