@@ -60,6 +60,62 @@ function transportPoints(countryId, selected = '') {
     return state.catalogs.puertos.filter((point) => (!countryId || point.pais_id === countryId)
         && (!pointKinds[mode] || point.tipo === mode || point.id === selected));
 }
+// Naves de los itinerarios publicados en Comex (docs/COMEX.md § Itinerarios). Es una ayuda
+// para escribir: si el usuario no consulta Comex o la consulta falla, el campo sigue libre.
+const vessels = { key: '', items: [], generation: 0 };
+const vesselList = byId('shipmentVessels');
+const vesselHint = byId('shipmentVesselHint');
+function canSuggestVessels() {
+    return Boolean(state.identity?.puede_consultar_comercial_comex || state.identity?.capacidades?.puede_consultar_comercial_comex);
+}
+function shortDate(value) { return value ? dateLabel(value, { day: '2-digit', month: 'short' }) : '—'; }
+async function loadVessels() {
+    const form = elements.form.elements;
+    if (!canSuggestVessels() || ['aereo', 'terrestre'].includes(form.modalidad.value) || !form.fecha_programada.value) { vessels.key = ''; setVessels([]); return; }
+    const desde = addDays(form.fecha_programada.value, -3); const hasta = addDays(form.fecha_programada.value, 21);
+    const key = `${desde}|${hasta}`;
+    if (key === vessels.key) { renderVesselHint(); return; }
+    vessels.key = key; const generation = ++vessels.generation;
+    try {
+        const { data } = await api(`/api/comex/comercial/itinerarios/naves?${new URLSearchParams({ desde, hasta })}`);
+        if (generation === vessels.generation) setVessels(data);
+    } catch { if (generation === vessels.generation) { vessels.key = ''; setVessels([]); } }
+}
+function setVessels(items) {
+    vessels.items = items;
+    vesselList.innerHTML = items.map((item) => `<option value="${escapeHtml(item.nave)}" label="${escapeHtml([item.viaje && `Viaje ${item.viaje}`, item.puerto_salida_nombre, `zarpe ${shortDate(item.zarpe)}`, item.navieras.join(', ')].filter(Boolean).join(' · '))}"></option>`).join('');
+    renderVesselHint();
+}
+function vesselMatches() {
+    const name = elements.form.elements.nave_vuelo.value.trim().toUpperCase();
+    return name ? vessels.items.filter((item) => item.nave === name) : [];
+}
+function renderVesselHint() {
+    const form = elements.form.elements; const matches = vesselMatches();
+    if (!matches.length) {
+        vesselHint.textContent = form.nave_vuelo.value.trim() && vessels.items.length && !form.nave_vuelo.disabled
+            ? 'No figura en los itinerarios publicados con zarpe cerca de esta fecha.' : '';
+        return;
+    }
+    const lines = matches.map((item) => `${item.puerto_salida_nombre}: zarpe ${shortDate(item.zarpe)}${item.viaje ? ` · viaje ${item.viaje}` : ''}${item.arribos.length ? ` · arribos ${item.arribos.slice(0, 4).map((a) => `${a.puerto} ${shortDate(a.llegada)}`).join(', ')}` : ''}`);
+    const early = matches.every((item) => item.zarpe < form.fecha_programada.value);
+    const differences = matches.some((item) => item.discrepancias.length);
+    vesselHint.textContent = [`Itinerarios: ${lines.join(' / ')}.`, early ? 'La nave zarpa antes de la fecha del embarque.' : '',
+        differences ? 'Las fuentes no coinciden en algún dato: revísalo en Itinerarios y stacking.' : ''].filter(Boolean).join(' ');
+}
+function applyVessel() {
+    const form = elements.form.elements; const matches = vesselMatches();
+    if (!matches.length || form.nave_vuelo.disabled) { renderVesselHint(); return; }
+    if (!form.transportista.value.trim() && matches[0].navieras.length) form.transportista.value = matches[0].navieras.join(' / ').slice(0, 180);
+    if (!form.puerto_embarque_id.value) {
+        // Solo si la nave sale de un único puerto: si sale de dos, elige el usuario.
+        const codes = [...new Set(matches.map((item) => item.puerto_salida))];
+        const point = codes.length === 1 ? state.catalogs.puertos.find((candidate) => candidate.codigo === codes[0]) : null;
+        if (point) form.puerto_embarque_id.value = point.id;
+    }
+    renderVesselHint();
+}
+
 function pointOption(point) { return `<option value="${point.id}">${escapeHtml(transportPointType(point.tipo))} · ${escapeHtml(point.nombre)} (${escapeHtml(point.codigo)})</option>`; }
 
 async function api(path, options = {}) {
@@ -338,7 +394,7 @@ function renumberInstructions() {
 }
 
 function resetDialog() {
-    elements.form.reset(); byId('shipmentSagLink').classList.add('is-hidden'); state.selected = null; elements.formError.textContent = ''; elements.instructionList.innerHTML = '';
+    elements.form.reset(); vesselHint.textContent = ''; byId('shipmentSagLink').classList.add('is-hidden'); state.selected = null; elements.formError.textContent = ''; elements.instructionList.innerHTML = '';
     elements.form.elements.id.value = ''; elements.form.elements.version_esperada.value = '';
     elements.cancel.classList.add('is-hidden'); elements.confirm.classList.add('is-hidden'); elements.loadConfirmation.classList.add('is-hidden');
     elements.save.classList.remove('is-hidden'); elements.overbook.classList.add('is-hidden'); elements.overbookReason.classList.add('is-hidden');
@@ -354,6 +410,7 @@ function openNew(date = state.anchor, time = '', overbook = false) {
     elements.form.elements.fecha_programada.value = date || state.anchor;
     populateTimeOptions(time); elements.form.elements.hora_programada.value = time;
     updateOverbookControls(overbook); elements.dialog.showModal();
+    loadVessels();
 }
 
 async function openExisting(id, focusConfirmation = false) {
@@ -380,6 +437,7 @@ async function openExisting(id, focusConfirmation = false) {
         elements.confirm.classList.toggle('is-hidden', !tentative); elements.loadConfirmation.classList.toggle('is-hidden', !tentative);
         if (!editable) [...elements.form.elements].forEach((field) => { if (!['id', 'version_esperada'].includes(field.name)) field.disabled = true; });
         elements.dialog.showModal();
+        loadVessels();
         if (focusConfirmation) { elements.loadConfirmation.open = true; elements.loadConfirmation.scrollIntoView({ block: 'center' }); }
     } catch (error) { toast(error.message, true); }
     finally { setBusy(false); }
@@ -446,9 +504,11 @@ elements.instructionList.addEventListener('change', (event) => {
     if (!country) return;
     populateInstructionPorts(country.closest('.instruction-card'), country.value);
 });
-elements.form.elements.modalidad.addEventListener('change', () => refreshTransportPoints());
+elements.form.elements.modalidad.addEventListener('change', () => { refreshTransportPoints(); loadVessels(); });
+elements.form.elements.nave_vuelo.addEventListener('change', applyVessel);
+elements.form.elements.nave_vuelo.addEventListener('input', renderVesselHint);
 elements.form.elements.cliente_id.addEventListener('change', populateReceiverOptions);
-elements.form.elements.fecha_programada.addEventListener('change', () => populateTimeOptions(elements.form.elements.hora_programada.value));
+elements.form.elements.fecha_programada.addEventListener('change', () => { populateTimeOptions(elements.form.elements.hora_programada.value); loadVessels(); });
 elements.form.elements.hora_programada.addEventListener('change', () => updateOverbookControls());
 elements.form.elements.autorizar_sobrecupo.addEventListener('change', () => updateOverbookControls());
 elements.form.addEventListener('submit', async (event) => { event.preventDefault(); await saveCurrent(); });

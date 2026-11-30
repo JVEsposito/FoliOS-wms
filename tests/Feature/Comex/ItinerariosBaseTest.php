@@ -179,6 +179,17 @@ class ItinerariosBaseTest extends TestCase
         $this->assertSame(['San Vicente' => 6, 'Valparaíso' => 6], $destinos['TWKEL']['puertos_salida']);
         $this->assertSame('Keelung', $destinos['TWKEL']['nombre']);
 
+        // Naves para programar embarques: una nave puede salir de dos puertos.
+        $naves = collect($this->getJson(self::BASE.'/naves?'.http_build_query(['desde' => '2026-12-01', 'hasta' => '2026-12-05', 'buscar' => 'lima']))
+            ->assertOk()->json('data'));
+        $this->assertSame([['CLSVE', '2026-12-01'], ['CLVAP', '2026-12-04']], $naves->map(fn (array $n): array => [$n['puerto_salida'], $n['zarpe']])->all());
+        $this->assertSame(['Hapag-Lloyd', 'HMM', 'ONE', 'MSC'], $naves[1]['navieras']);
+        $this->assertSame('2639W', $naves[1]['viaje']);
+        $fond = collect($this->getJson(self::BASE.'/naves?'.http_build_query(['desde' => '2026-12-01', 'hasta' => '2026-12-05']))->assertOk()->json('data'))
+            ->firstWhere('nave', 'EVER FOND');
+        $this->assertSame('2026-12-02', $fond['zarpe']);
+        $this->assertCount(1, $fond['discrepancias']);
+
         $this->getJson(self::BASE.'/salidas?'.http_build_query(['destino' => 'USLAX', 'desde' => '2026-11-29', 'hasta' => '2026-12-31']))->assertOk()
             ->assertJsonPath('data.resumen.0.texto', fn (string $t): bool => str_starts_with($t, 'Ninguna fuente vigente publica arribos a Los Angeles. Destinos con datos: Busan, Hong Kong,'));
     }

@@ -34,6 +34,20 @@ final class ItinerariosController extends Controller
             $datos['puertos'] ?? [], CarbonImmutable::now('America/Santiago'))]);
     }
 
+    public function naves(Request $request, BaseItinerarios $base): JsonResponse
+    {
+        $datos = $request->validate([
+            'desde' => ['required', 'date_format:Y-m-d'],
+            'hasta' => ['required', 'date_format:Y-m-d', 'after_or_equal:desde'],
+            'buscar' => ['nullable', 'string', 'max:100'],
+        ]);
+        if (CarbonImmutable::parse($datos['hasta'])->isAfter(CarbonImmutable::parse($datos['desde'])->addDays(92))) {
+            throw ValidationException::withMessages(['hasta' => 'Consulta un rango de hasta 93 días.']);
+        }
+
+        return response()->json(['data' => $base->naves($datos['desde'], $datos['hasta'], $datos['buscar'] ?? null)]);
+    }
+
     public function cobertura(BaseItinerarios $base): JsonResponse
     {
         return response()->json(['data' => $base->cobertura(CarbonImmutable::now('America/Santiago'))]);

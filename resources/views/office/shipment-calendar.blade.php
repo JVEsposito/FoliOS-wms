@@ -87,7 +87,8 @@
                 <details class="shipment-details">
                     <summary>Datos compartidos del transporte</summary>
                     <div class="shipment-form-grid">
-                        <label class="field"><span>Nave / vuelo</span><input name="nave_vuelo" maxlength="150"></label>
+                        <label class="field"><span>Nave / vuelo</span><input name="nave_vuelo" maxlength="150" list="shipmentVessels" autocomplete="off" aria-describedby="shipmentVesselHint"></label>
+                        <datalist id="shipmentVessels"></datalist>
                         <label class="field"><span>Naviera / aerolínea / transportista</span><input name="transportista" maxlength="180"></label>
                         <label class="field"><span>Puerto / aeropuerto / paso</span><select name="puerto_embarque_id"></select></label>
                         <label class="field"><span>Contenedor</span><input name="contenedor" maxlength="100"></label>
@@ -95,6 +96,7 @@
                         <label class="field"><span>Patente camión</span><input name="patente_camion" maxlength="30"></label>
                         <label class="field"><span>Patente trasera</span><input name="patente_trasera" maxlength="30"></label>
                         <label class="field field--wide"><span>Documentos</span><input name="documentos" maxlength="2000"></label>
+                        <p class="field--wide shipment-vessel-hint" id="shipmentVesselHint" role="status"></p>
                     </div>
                 </details>
 
