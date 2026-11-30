@@ -5,6 +5,7 @@ use App\Comex\Http\Controllers\CatalogoComercialController as Catalogo;
 use App\Comex\Http\Controllers\ConfiguracionComexController;
 use App\Comex\Http\Controllers\DocumentosComexController;
 use App\Comex\Http\Controllers\ExpedientesComexController;
+use App\Comex\Http\Controllers\ItinerariosController as Itinerarios;
 use App\Comex\Http\Controllers\NotasVentaController as Notas;
 use Illuminate\Support\Facades\Route;
 
@@ -19,8 +20,22 @@ Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
         Route::get('/bookings/{booking}/notas', [Bookings::class, 'notas'])->whereUuid('booking');
         Route::get('/bookings/{booking}/embarques', [Bookings::class, 'embarques'])->whereUuid('booking');
         Route::get('/bookings/{booking}/historial', [Bookings::class, 'historial'])->whereUuid('booking');
+        // Base de itinerarios: la consulta quien ve Comex comercial; las fuentes las gestiona
+        // quien gestiona reservas. La búsqueda en línea (sitios de navieras) sigue aparte.
+        Route::get('/itinerarios/destinos', [Bookings::class, 'destinosItinerarios']);
+        Route::get('/itinerarios/salidas', [Itinerarios::class, 'salidas']);
+        Route::get('/itinerarios/cobertura', [Itinerarios::class, 'cobertura']);
+        Route::get('/itinerarios/fuentes', [Itinerarios::class, 'fuentes']);
+        Route::get('/itinerarios/fuentes/{fuente}', [Itinerarios::class, 'fuente'])->whereUuid('fuente');
+        Route::get('/itinerarios/fuentes/{fuente}/archivo', [Itinerarios::class, 'archivo'])->whereUuid('fuente')->middleware('throttle:comex-archivos');
+        Route::middleware(['can:gestionar-comercial-comex', 'throttle:comex-itinerarios-fuentes'])->group(function (): void {
+            Route::post('/itinerarios/fuentes', [Itinerarios::class, 'subir']);
+            Route::put('/itinerarios/fuentes/{fuente}', [Itinerarios::class, 'guardar'])->whereUuid('fuente');
+            Route::post('/itinerarios/fuentes/{fuente}/leer', [Itinerarios::class, 'leer'])->whereUuid('fuente');
+            Route::post('/itinerarios/fuentes/{fuente}/publicar', [Itinerarios::class, 'publicar'])->whereUuid('fuente');
+            Route::post('/itinerarios/fuentes/{fuente}/baja', [Itinerarios::class, 'baja'])->whereUuid('fuente');
+        });
         Route::middleware('can:gestionar-comercial-comex')->group(function (): void {
-            Route::get('/itinerarios/destinos', [Bookings::class, 'destinosItinerarios']);
             Route::middleware('throttle:comex-itinerarios')->group(function (): void {
                 Route::post('/itinerarios', [Bookings::class, 'buscarItinerarios']);
                 Route::post('/bookings/{booking}/itinerarios', [Bookings::class, 'itinerarios'])->whereUuid('booking');

@@ -95,6 +95,7 @@
             ['key' => 'comex-comercial', 'module' => 'comex.comercial', 'section' => 'Comercio exterior', 'label' => 'Actores y lugares', 'href' => '/oficina/comex/comercial', 'permissions' => ['puede_consultar_comercial_comex']],
             ['key' => 'comex-notas', 'module' => 'comex.comercial', 'section' => 'Comercio exterior', 'label' => 'Notas de venta', 'href' => '/oficina/comex/notas', 'permissions' => ['puede_consultar_comercial_comex']],
             ['key' => 'comex-bookings', 'module' => 'comex.comercial', 'section' => 'Comercio exterior', 'label' => 'Bookings y contenedores', 'href' => '/oficina/comex/bookings', 'permissions' => ['puede_consultar_comercial_comex']],
+            ['key' => 'comex-itinerarios', 'module' => 'comex.comercial', 'section' => 'Comercio exterior', 'label' => 'Itinerarios y stacking', 'href' => '/oficina/comex/itinerarios', 'permissions' => ['puede_consultar_comercial_comex']],
         ],
         'consultas' => [
             ['key' => 'resumen', 'module' => '', 'label' => 'Resumen', 'href' => '/oficina/consultas', 'permissions' => ['puede_consultar_oficina_consultas', 'puede_consultar_sag']],
