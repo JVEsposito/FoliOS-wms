@@ -51,7 +51,7 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
                 searches.push(Object.fromEntries(url.searchParams));
                 json = { data: { destino: { nombre: 'Shanghái', unlocode: 'CNSHA' }, consultado_at: '2026-11-29T09:41:00-03:00', fuentes: [{ id: 'f1', etiqueta: 'OPERADOR UNO itinerario (24-nov)' }],
                     resumen: [{ tipo: 'clave', texto: '1 salida con arribo a Shanghái entre el 29-nov y el 19-dic.' }, { tipo: 'alerta', texto: 'OOCL CHANCAY todavía recibe carga, pero el corte documental «China» venció el sáb 28-nov 21:00.' }],
-                    salidas: [salida] } };
+                    salidas: [salida], proyectadas: [{ servicio: 'Asia Express', navieras: ['ONE'], puerto_salida: 'CLSAI', puerto_salida_nombre: 'San Antonio', zarpe: '2026-12-16', llegada: '2027-01-13', transito_dias: 28, cadencia_dias: 7, base: 'Patrón semanal de 3 salidas publicadas; último zarpe publicado el 09-dic.', estimada: true }] } };
             }
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'GET') json = { data: { data: [fuente], current_page: 1, last_page: 1 } };
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'POST') { writes.push({ path, method: 'POST', archivo: req.postData()?.includes('cuadro.pdf') }); json = { data: fuente, existente: false }; return route.fulfill({ status: 201, json }); }
@@ -75,6 +75,9 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         await page.locator('#ciResultados').getByText('Extra late abierto hasta el dom 29-nov 15:00.').waitFor();
         await page.locator('#ciResultados').getByText('China: 28-11-2026 21:00 · vencido').waitFor();
         await page.locator('#ciResultados').getByText('1 diferencia entre fuentes').waitFor();
+        await page.locator('#ciProyeccion').getByText('Zarpe estimado 16-12-2026').waitFor();
+        await page.locator('#ciProyeccion').getByText('Patrón semanal de 3 salidas publicadas; último zarpe publicado el 09-dic.').waitFor();
+        assert.equal(await page.locator('#ciTabServicios').textContent(), 'Servicios (2 por pedir)');
 
         await page.getByRole('tab', { name: 'Servicios' }).click();
         await page.locator('#ciServiciosAviso').getByText('1 servicio con datos por renovar. 1 nave de embarques sin itinerario publicado.').waitFor();

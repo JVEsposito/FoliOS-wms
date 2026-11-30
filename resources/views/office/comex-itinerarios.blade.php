@@ -32,6 +32,7 @@
             <p id="ciSearchStatus" class="cx-status" role="status"></p>
             <div id="ciResumen"></div>
             <div id="ciResultados" class="cx-table-scroll"></div>
+            <div id="ciProyeccion" class="cx-table-scroll cx-itinerario-proyeccion"></div>
             <p id="ciFuentesVigentes" class="cx-form__nota"></p>
         </section>
 
