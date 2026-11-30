@@ -3,6 +3,7 @@
 namespace App\Services\Cargas;
 
 use App\Enums\EstadoCargaFolio;
+use App\Enums\EstadoOperacionalFolio;
 use App\Enums\EstadoReingresoCamara;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\OrigenReingresoCamara;
@@ -17,6 +18,7 @@ use App\Models\Movimiento;
 use App\Models\PlanOperacional;
 use App\Models\ReingresoFolioCamara;
 use App\Models\TareaMovimiento;
+use App\Models\UbicacionActual;
 use App\Models\User;
 use App\Services\Estiba\ServicioPlanesOperacionales;
 use App\Services\Temporadas\ServicioTemporadaActiva;
@@ -208,6 +210,7 @@ class ServicioReingresoCamara
         }
         $pendientes = ReingresoFolioCamara::query()->where('temporada_id', $temporada->id)
             ->where('estado', EstadoReingresoCamara::Pendiente->value)
+            ->whereHas('folio', fn ($q) => $q->where('activo', true)->whereDoesntHave('ubicacionActual'))
             ->whereDoesntHave('folio.tareasMovimiento', fn ($q) => $q->whereIn('estado', self::TAREAS_ACTIVAS))
             ->where(fn ($q) => $q->whereNull('programacion_intentada_at')->orWhere('programacion_intentada_at', '<=', now()->subMinutes(5)))
             ->orderBy('registrado_at')->limit(max(1, min(500, $limite)))->get();
@@ -263,7 +266,7 @@ class ServicioReingresoCamara
                 ->where('estado', EstadoReingresoCamara::Pendiente->value)
                 ->when($incluirUbicados, fn ($ubicados) => $ubicados->orWhere('ubicado_at', '>=', $ahora->copy()->subDay())))
             ->with([
-                'folio:id,numero_folio,exportadora,variedad,calibre,datos_externos,activo',
+                'folio:id,numero_folio,exportadora,variedad,calibre,datos_externos,activo,estado_operacional',
                 'carga:id,codigo,numero_orden_externa,estado',
                 'anden:id,codigo,nombre',
                 'registradoPor:id,name',
@@ -271,7 +274,9 @@ class ServicioReingresoCamara
                 'temperaturaRegistradaPor:id,name',
                 'camaraUbicacion:id,codigo,nombre',
                 'plan.tareas.responsable:id,name',
-                'folio.ubicacionActual',
+                'folio.ubicacionActual.camara:id,codigo',
+                'folio.ubicacionActual.posicion:id,camara_id,etiqueta',
+                'folio.ubicacionActual.movimiento:id,folio_id,camara_destino_id,posicion_destino_id',
                 'folio.tareasMovimiento' => fn ($q) => $q->whereIn('estado', self::TAREAS_ACTIVAS)->with('planOperacional'),
             ])
             ->orderByRaw("CASE estado WHEN 'pendiente' THEN 0 ELSE 1 END")
@@ -330,14 +335,31 @@ class ServicioReingresoCamara
         if ($reingreso->estado === EstadoReingresoCamara::Ubicado) {
             return ['estado' => 'ubicado', 'motivo' => null, 'puede_programar' => false];
         }
+        $folio = $reingreso->folio;
+        if (! $folio?->activo) {
+            return ['estado' => 'folio_inactivo', 'motivo' => 'El folio ya no está activo. Revisa su historial antes de continuar.', 'puede_programar' => false];
+        }
         if ($tarea && ! $tarea->estado->esFinal()) {
             return ['estado' => 'programada', 'motivo' => null, 'puede_programar' => false];
         }
-        if ($reingreso->folio?->ubicacionActual) {
-            return ['estado' => 'bloqueada', 'motivo' => 'El folio ya figura ubicado en cámara. Revisa su ubicación física.', 'puede_programar' => false];
-        }
-        if ($reingreso->folio?->tareasMovimiento->isNotEmpty()) {
+        if ($folio->tareasMovimiento->isNotEmpty()) {
             return ['estado' => 'bloqueada', 'motivo' => 'El folio tiene otra labor activa. Resuélvela antes de programar el reingreso.', 'puede_programar' => false];
+        }
+        if ($ubicacion = $folio->ubicacionActual) {
+            if (! $this->ubicacionConfirmaRetorno($reingreso, $folio, $ubicacion)) {
+                return ['estado' => 'bloqueada', 'motivo' => 'El folio figura en cámara. Revisa el movimiento de retorno y la ubicación física.', 'puede_programar' => false];
+            }
+
+            return [
+                'estado' => 'ubicacion_por_confirmar',
+                'motivo' => 'Verifica físicamente el pallet en '.$ubicacion->camara->codigo.' · '.$ubicacion->posicion->etiqueta.'.',
+                'puede_programar' => false,
+                'ubicacion' => [
+                    'movimiento_id' => $ubicacion->movimiento_id,
+                    'camara' => $ubicacion->camara->codigo,
+                    'posicion' => $ubicacion->posicion->etiqueta,
+                ],
+            ];
         }
         if (! config('planificador.generacion_automatica') || config('planificador.mode') === 'off') {
             return ['estado' => 'sin_planificador', 'motivo' => 'El planificador está desactivado. La ubicación manual sigue disponible.', 'puede_programar' => false];
@@ -346,8 +368,43 @@ class ServicioReingresoCamara
         return [
             'estado' => $reingreso->programacion_error ? 'bloqueada' : 'pendiente',
             'motivo' => $reingreso->programacion_error ?? ($tarea ? 'La labor anterior terminó sin cerrar el reingreso. Revisa y vuelve a programar.' : 'El pallet está pendiente de una labor de reingreso.'),
-            'puede_programar' => (bool) $reingreso->folio?->activo,
+            'puede_programar' => true,
         ];
+    }
+
+    public function confirmarUbicacion(ReingresoFolioCamara $reingreso, string $movimientoId, User $usuario): ReingresoFolioCamara
+    {
+        return DB::transaction(function () use ($reingreso, $movimientoId, $usuario): ReingresoFolioCamara {
+            $folio = Folio::query()->lockForUpdate()->findOrFail($reingreso->folio_id);
+            $actual = ReingresoFolioCamara::query()->lockForUpdate()->findOrFail($reingreso->id);
+            if ($actual->estado === EstadoReingresoCamara::Ubicado && $actual->movimiento_ubicacion_id === $movimientoId) {
+                return $actual;
+            }
+            $ubicacion = $folio->ubicacionActual()->with(['camara', 'posicion', 'movimiento'])->lockForUpdate()->first();
+            if ($actual->estado !== EstadoReingresoCamara::Pendiente || $actual->folio_pendiente_id !== $folio->id
+                || $ubicacion?->movimiento_id !== $movimientoId || ! $this->ubicacionConfirmaRetorno($actual, $folio, $ubicacion)) {
+                throw new ConflictoOperacion('La ubicación ya no permite confirmar el reingreso. Actualiza la bandeja y verifica el pallet.');
+            }
+            if ($folio->asignacionCargaActual?->estado->fueraDeCamara()
+                || $folio->tareasMovimiento()->whereIn('estado', self::TAREAS_ACTIVAS)->lockForUpdate()->exists()
+                || DB::table('custodias_temporales_maniobra')->where('bloqueo_folio_id', $folio->id)->lockForUpdate()->exists()) {
+                throw new ConflictoOperacion('Hay una carga, labor o custodia vigente. Resuélvela antes de confirmar el reingreso.');
+            }
+
+            return $this->cerrarPorUbicacion($folio, $ubicacion->movimiento, $usuario);
+        }, attempts: 3);
+    }
+
+    private function ubicacionConfirmaRetorno(ReingresoFolioCamara $reingreso, Folio $folio, UbicacionActual $ubicacion): bool
+    {
+        $movimiento = $ubicacion->movimiento;
+
+        return $folio->activo && $folio->estado_operacional === EstadoOperacionalFolio::Disponible
+            && $ubicacion->camara && $ubicacion->posicion?->camara_id === $ubicacion->camara_id
+            && $ubicacion->ubicado_at?->gte($reingreso->registrado_at)
+            && $movimiento && $movimiento->folio_id === $folio->id
+            && $movimiento->camara_destino_id === $ubicacion->camara_id
+            && $movimiento->posicion_destino_id === $ubicacion->posicion_id;
     }
 
     public function pendiente(string $folioId, bool $bloquear = false): ?ReingresoFolioCamara

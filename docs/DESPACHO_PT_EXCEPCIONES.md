@@ -110,9 +110,12 @@ andén, motivo, quién lo registró y cuándo.
   bloquea la ubicación ni cambia el folio
   (`POST /api/cargas/reingresos/{id}/temperatura`, entre −5 y 40 °C). Lo
   registra el camarero del andén o quien gestiona cargas.
-- **Cierre**: cuando el pallet vuelve a una posición (por la tarea o a mano) el
-  reingreso queda `ubicado` con el movimiento y la cámara. Si se ubicó a mano,
-  la tarea guiada que nadie tomó se cancela.
+- **Cierre**: cuando se registra la posición física del pallet, incluso con una
+  corrección administrativa, el reingreso queda `ubicado` con el movimiento y la
+  cámara. Si se ubicó a mano, la tarea guiada que nadie tomó se cancela.
+- **Ubicación por confirmar**: si un reingreso anterior sigue abierto y ya tiene
+  un movimiento de ubicación registrado, quien gestiona cargas puede usar
+  **Confirmar ubicación** después de verificar el pallet en la posición mostrada.
 - **Dónde se ve**: `GET /api/cargas/reingresos` (tablet y oficina), la pestaña
   Despacho de Operación ahora (pendientes primero, con espera, temperatura y
   estado de la tarea) y Existencias de PT («Pendiente de reingreso a cámara»).

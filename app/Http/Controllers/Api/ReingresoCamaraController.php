@@ -46,6 +46,18 @@ class ReingresoCamaraController extends Controller
         return $this->fila($reingreso);
     }
 
+    public function confirmarUbicacion(Request $request, ReingresoFolioCamara $reingreso, ServicioTemporadaActiva $temporadas): JsonResponse
+    {
+        abort_unless($reingreso->temporada_id === $temporadas->obtener()->id, 404);
+        $datos = $request->validate([
+            'movimiento_id' => ['required', 'uuid'],
+            'confirmacion_fisica' => ['accepted'],
+        ]);
+        $cerrado = $this->servicio->confirmarUbicacion($reingreso, $datos['movimiento_id'], $request->user());
+
+        return response()->json(['data' => ['id' => $cerrado->id, 'estado' => $cerrado->estado->value]]);
+    }
+
     private function fila(ReingresoFolioCamara $reingreso): JsonResponse
     {
         $fila = collect($this->servicio->bandeja($reingreso->temporada_id, incluirUbicados: true, limite: 500))

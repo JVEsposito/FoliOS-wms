@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const identity = {
     nombre: 'Supervisión', rol: 'administrador', puede_consultar_panel_gerencial: true,
     puede_consultar_cargas: true, puede_consultar_catalogo_cargas: true, puede_cerrar_despacho_frigorifico: true,
+    puede_gestionar_cargas: true,
 };
 const progress = (done, total, enAnden = 0) => ({
     acopiados: done, total, porcentaje: total ? Math.round(done / total * 100) : 0,
@@ -44,6 +45,13 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
         const ready = { ...load, id: 'ready', codigo: 'CAR-000032', estado: 'despachada', lista_para_cerrar: true,
             total_folios: 2, folios: [], distribucion: [], embarque: null, separacion: progress(2, 2, 2), carguio: loading(2, 2),
             instructivos: [instruction('i4', 'F004', 'cargado_completo', 2)] };
+        const reentry = {
+            id: 'reentry', estado: 'pendiente', folio: { numero_folio: '6000000542' }, origen_etiqueta: 'Pallet quitado de la carga',
+            antiguedad_minutos: 60, temperatura_pulpa: null, programacion: {
+                estado: 'ubicacion_por_confirmar', motivo: 'Verifica físicamente el pallet en CAM-3 · B01-P02-N1.',
+                ubicacion: { movimiento_id: 'movement', camara: 'CAM-3', posicion: 'B01-P02-N1' },
+            },
+        };
         const snapshot = {
             generado_at: '2026-11-11T17:00:00Z', temporada: { id: 'temp', codigo: 'TEMP-2627', nombre: 'Prueba' },
             jornada: { fecha: '2026-11-11', zona_horaria: 'America/Santiago', turno: 'A', inicio: '2026-11-11T10:00:00Z', fin: '2026-11-12T10:00:00Z' },
@@ -54,6 +62,7 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
             despacho: { resumen: { activas: 3, cargando: 2, listas_para_cerrar: 1 }, cargas: [load, single, ready], reingresos: [] },
         };
         const closeWrites = [];
+        const reentryWrites = [];
         let allowedToClose = true;
         await context.route('http://localhost/**', async route => {
             const request = route.request();
@@ -74,6 +83,11 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
                 paises: [{ id: 'CN', nombre_es: 'China' }, { id: 'PE', nombre_es: 'Perú' }],
                 puertos: [{ id: 'CNSHA', pais_id: 'CN', nombre: 'Shanghái' }, { id: 'PECLL', pais_id: 'PE', nombre: 'Callao' }],
             } });
+            if (path === '/api/cargas/reingresos/reentry/confirmar-ubicacion' && request.method() === 'POST') {
+                reentryWrites.push(request.postDataJSON());
+                Object.assign(reentry, { estado: 'ubicado', ubicado_en: 'CAM-3', ubicado_por: 'Supervisión' });
+                return route.fulfill({ json: { data: { id: reentry.id, estado: reentry.estado } } });
+            }
             if (path === '/api/cargas/ready/cerrar-despacho' && request.method() === 'POST') {
                 const body = request.postDataJSON();
                 closeWrites.push(body);
@@ -82,7 +96,7 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
                 }
                 return route.fulfill({ json: { data: { ...ready, estado: 'cerrada' } } });
             }
-            if (['/api/cargas', '/api/cargas/incidencias', '/api/camaras', '/api/andenes'].includes(path)) return route.fulfill({ json: { data: [] } });
+            if (['/api/cargas', '/api/cargas/folios-disponibles', '/api/cargas/incidencias', '/api/camaras', '/api/andenes'].includes(path)) return route.fulfill({ json: { data: [] } });
             if (path.endsWith('/cerrar-despacho')) closeWrites.push(request.method());
             return route.fulfill({ json: { data: { temporada: snapshot.temporada, planta: 'Pruebas', avisos_cierre: [], avisos_materiales: [] } } });
         });
@@ -95,6 +109,25 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
         const rows = page.locator('#operationDispatchRows');
         assert.equal(await rows.locator('[data-dispatch-load]').count(), 3);
         assert.equal(await rows.locator('[data-instruction-id]').count(), 2);
+        await page.locator('#operationReentryEmpty').getByText('Sin reingresos').waitFor();
+        assert.equal(await page.locator('#operationReentryTable').isHidden(), true);
+        snapshot.despacho.reingresos.push(reentry);
+        await page.locator('#operationRefresh').click();
+        const reentryRows = page.locator('#operationReentryRows');
+        const confirmLocation = reentryRows.getByRole('button', { name: 'Confirmar ubicación' });
+        await confirmLocation.waitFor();
+        page.once('dialog', dialog => dialog.dismiss());
+        await confirmLocation.click();
+        assert.equal(reentryWrites.length, 0);
+        let confirmation;
+        page.once('dialog', dialog => {
+            confirmation = dialog.message();
+            return dialog.accept();
+        });
+        await confirmLocation.click();
+        await reentryRows.getByText('Ubicado', { exact: true }).waitFor();
+        assert.match(confirmation, /6000000542 está en CAM-3 · B01-P02-N1/);
+        assert.deepEqual(reentryWrites, [{ movimiento_id: 'movement', confirmacion_fisica: true }]);
         assert.equal(await rows.locator('[data-dispatch-load="single"] [data-single-instruction="i3"]').innerText(),
             'UPAM FRESH LLC · 2 asignados');
         assert.equal(await rows.locator('[data-dispatch-load="load"] [data-single-instruction]').count(), 0);
@@ -104,8 +137,6 @@ test('Despacho PT conserva el detalle por instructivo, el tema y la confirmació
         assert.equal(await singleCard.locator('.operation-now-dispatch__dock').getAttribute('data-truck-present'), 'false');
         assert.equal(await rows.locator('[data-dispatch-load="load"] .folios-patente').innerText(), 'KFGT13');
         assert.equal(await rows.locator('.folios-perforacion').count(), 3);
-        await page.locator('#operationReentryEmpty').getByText('Sin reingresos').waitFor();
-        assert.equal(await page.locator('#operationReentryTable').isHidden(), true);
         const first = rows.locator('[data-instruction-id="i1"]');
         const second = rows.locator('[data-instruction-id="i2"]');
         assert.match(await first.innerText(), /Instructivo F001/);

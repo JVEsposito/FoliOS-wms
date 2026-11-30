@@ -32,6 +32,7 @@ use App\Models\TransicionOperacional;
 use App\Models\UbicacionActual;
 use App\Models\User;
 use App\Services\Camaras\EstadoEvacuacionEmergencia;
+use App\Services\Cargas\ServicioReingresoCamara;
 use App\Services\Estiba\DetectorAdvertenciasMovimiento;
 use App\Services\Estiba\ServicioExclusionPallet;
 use App\Services\Estiba\ServicioManiobrasOperacionales;
@@ -268,6 +269,7 @@ final class ServicioAdministracionPallets
         if ($folio->estado_operacional === EstadoOperacionalFolio::PendienteUbicacion) {
             $folio->update(['estado_operacional' => EstadoOperacionalFolio::Disponible]);
         }
+        app(ServicioReingresoCamara::class)->cerrarPorUbicacion($folio, $movimiento, $usuario);
 
         return $movimiento;
     }

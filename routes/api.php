@@ -917,6 +917,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/cargas/reingresos/{reingreso}/programar', [ReingresoCamaraController::class, 'programar'])
         ->whereUuid('reingreso')
         ->middleware('can:gestionar-cargas');
+    Route::post('/cargas/reingresos/{reingreso}/confirmar-ubicacion', [ReingresoCamaraController::class, 'confirmarUbicacion'])
+        ->whereUuid('reingreso')
+        ->middleware('can:gestionar-cargas');
     Route::get('/cargas/{carga}/destinos-cierre', [DespachoFrigorificoController::class, 'destinosCierre']);
     Route::post('/cargas/{carga}/cerrar-despacho', [DespachoFrigorificoController::class, 'cerrar']);
 
