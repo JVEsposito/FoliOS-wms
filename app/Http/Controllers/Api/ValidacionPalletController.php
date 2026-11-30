@@ -14,7 +14,6 @@ use App\Http\Requests\ExportarRegistroValidacionPalletRequest;
 use App\Http\Requests\RegistrarValidacionPalletRequest;
 use App\Http\Resources\ValidacionPalletResource;
 use App\Models\ArticuloValidacion;
-use App\Models\CombinacionValidacion;
 use App\Models\OrigenValidacion;
 use App\Models\Temporada;
 use App\Models\TransicionOperacional;
@@ -22,6 +21,7 @@ use App\Models\ValidacionPallet;
 use App\Services\Autenticacion\ContextoOperacional;
 use App\Services\Jornadas\CalendarioOperativo;
 use App\Services\Temporadas\ServicioTemporadaActiva;
+use App\Services\Validacion\CompatibilidadCatalogoValidacion;
 use App\Services\Validacion\ContextoCorreccionValidacion;
 use App\Services\Validacion\GeneradorHistorialValidacionesPdf;
 use App\Services\Validacion\ServicioCorreccionValidacionPallet;
@@ -98,7 +98,7 @@ class ValidacionPalletController extends Controller
             ] : null,
             'articulos_activos' => $temporada ? ArticuloValidacion::query()->where('temporada_id', $temporada->id)->where('activo', true)->count() : 0,
             'origenes_activos' => $temporada ? OrigenValidacion::query()->where('temporada_id', $temporada->id)->where('activo', true)->count() : 0,
-            'combinaciones_activas' => $temporada ? CombinacionValidacion::query()->where('temporada_id', $temporada->id)->where('activo', true)->count() : 0,
+            'combinaciones_activas' => $temporada ? app(CompatibilidadCatalogoValidacion::class)->contarPermitidas($temporada->id) : 0,
             'observados' => $observados,
             'dia' => $this->resumenDia($filtros),
         ]);

@@ -17,7 +17,16 @@ class ServicioProyeccionCatalogoValidacion
 {
     public function __construct(private readonly BloqueoCatalogoValidacion $bloqueo) {}
 
+    /** Ver config/validacion.php: mientras haya APK que descargan los pares, se siguen calculando. */
+    public static function paresPrecalculados(): bool
+    {
+        return (bool) config('validacion.pares_precalculados', true);
+    }
+
     /**
+     * Con `soloActivos`, «combinaciones» son los pares que permite el catálogo (la regla más
+     * las combinaciones legadas). Sin él, cuenta las filas guardadas, vigentes o no.
+     *
      * @return array{articulos: int, origenes: int, combinaciones: int}
      */
     public function conteos(Temporada $temporada, bool $soloActivos = true): array
@@ -31,10 +40,9 @@ class ServicioProyeccionCatalogoValidacion
                 ->where('temporada_id', $temporada->id)
                 ->when($soloActivos, fn ($consulta) => $consulta->where('activo', true))
                 ->count(),
-            'combinaciones' => CombinacionValidacion::query()
-                ->where('temporada_id', $temporada->id)
-                ->when($soloActivos, fn ($consulta) => $consulta->where('activo', true))
-                ->count(),
+            'combinaciones' => $soloActivos
+                ? app(CompatibilidadCatalogoValidacion::class)->contarPermitidas($temporada->id)
+                : CombinacionValidacion::query()->where('temporada_id', $temporada->id)->count(),
         ];
     }
 
@@ -66,7 +74,9 @@ class ServicioProyeccionCatalogoValidacion
 
             $articulos = $this->sincronizarArticulosCsg($temporada, $csg);
             $origenes = $this->sincronizarOrigenesCsg($temporada, $csg);
-            $this->sincronizarCombinacionesCsg($temporada, $csg, $articulos, $origenes);
+            if (self::paresPrecalculados()) {
+                $this->sincronizarCombinacionesCsg($temporada, $csg, $articulos, $origenes);
+            }
         }, attempts: 3);
     }
 
@@ -93,11 +103,13 @@ class ServicioProyeccionCatalogoValidacion
                 ->where('temporada_id', $temporada->id)
                 ->whereNotNull('csg_validacion_id')
                 ->update(['activo' => false]);
-            CombinacionValidacion::query()
-                ->where('temporada_id', $temporada->id)
-                ->whereHas('articulo', fn ($query) => $query->whereNotNull('especie_validacion_id'))
-                ->whereHas('origen', fn ($query) => $query->whereNotNull('csg_validacion_id'))
-                ->update(['activo' => false]);
+            if (self::paresPrecalculados()) {
+                CombinacionValidacion::query()
+                    ->where('temporada_id', $temporada->id)
+                    ->whereHas('articulo', fn ($query) => $query->whereNotNull('especie_validacion_id'))
+                    ->whereHas('origen', fn ($query) => $query->whereNotNull('csg_validacion_id'))
+                    ->update(['activo' => false]);
+            }
 
             $articulos = [];
             foreach ($temporada->especies as $especie) {
@@ -166,6 +178,9 @@ class ServicioProyeccionCatalogoValidacion
                 }
             }
 
+            if (! self::paresPrecalculados()) {
+                return; // La regla reemplaza al cruce: las combinaciones se guardan al usarse.
+            }
             $porVariedad = [];
             foreach ($origenes as $origen) {
                 foreach ($origen['variedades'] as $variedad) {

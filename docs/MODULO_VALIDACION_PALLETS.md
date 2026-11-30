@@ -72,6 +72,17 @@ La proyección actual considera:
 - autorización de la combinación únicamente cuando el CSG admite la variedad;
 - categoría activa independiente del artículo y origen.
 
+### La regla en lugar de los pares (desde el 30-11-2026)
+
+La compatibilidad no tiene excepciones: un artículo se puede embalar con un origen cuando el CSG del origen autoriza la variedad del artículo y el envase es genérico o del cliente del origen. Por eso el servidor la comprueba con esa regla (`CompatibilidadCatalogoValidacion`) y ya no necesita el cruce guardado:
+
+- **Validación, corrección y recepción de fruta embalada** aplican la regla. Los motivos de rechazo distinguen envase de otro cliente, variedad no autorizada por el CSG y combinación no habilitada.
+- **La combinación se guarda cuando un pallet la usa.** El folio sigue llevando `combinacion_validacion_id` y su código externo, así que Comex, SAG, existencias y etiquetas no cambian. Dos validaciones simultáneas del mismo par comparten la fila por su restricción única.
+- **Artículos u orígenes legados o creados a mano** (sin especie o sin CSG normalizado) siguen dependiendo de su combinación guardada y activa, como antes.
+- **Oficina:** la corrección de validaciones y los conteos de combinaciones se calculan con la regla, sin recorrer las filas guardadas.
+
+La opción `WMS_VALIDACION_PARES_PRECALCULADOS` (`config/validacion.php`, encendida por defecto) decide si además se calcula y guarda de antemano cada par artículo × origen. Las APK anteriores a la regla-v1 los descargan para ofrecer productos, así que **se apaga solo cuando todas las PDA y tablets tengan la APK nueva**. Desde ahí, un calibre o una marca nueva escribe cientos de filas en vez de cientos de miles. Las combinaciones ya guardadas no se borran: conservan las referencias de los folios.
+
 Antes de publicar un catálogo productivo, operación debe confirmar que estas relaciones representan la realidad comercial. Restricciones adicionales por cliente, marca, categoría, envase o calibre deben modelarse explícitamente; no deben inferirse desde nombres.
 
 Si una temporada heredada conserva clientes o asociaciones CSG anteriores a la

@@ -15,6 +15,7 @@ use App\Models\RecepcionFrutaEmbaladaPallet;
 use App\Models\User;
 use App\Services\Temporadas\GuardiaTemporadaActiva;
 use App\Services\Temporadas\ServicioTemporadaActiva;
+use App\Services\Validacion\CompatibilidadCatalogoValidacion;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -121,25 +122,23 @@ class ServicioBorradorRecepcionFrutaEmbalada
             ->where('temporada_id', $temporadaId)->where('cliente_validacion_id', $clienteCatalogoId)->where('activo', true)->get()->keyBy('id');
         $articulos = ArticuloValidacion::query()->whereIn('id', $filas->pluck('articulo_validacion_id'))
             ->where('temporada_id', $temporadaId)->where('activo', true)->get()->keyBy('id');
-        $combinaciones = DB::table('combinaciones_validacion')->where('temporada_id', $temporadaId)->where('activo', true)
-            ->whereIn('origen_validacion_id', $origenes->keys())->whereIn('articulo_validacion_id', $articulos->keys())
-            ->get()->keyBy(fn ($c) => $c->origen_validacion_id.'|'.$c->articulo_validacion_id);
-        $variedades = DB::table('csg_variedades_validacion')->whereIn('csg_validacion_id', $origenes->pluck('csg_validacion_id')->filter())
-            ->get()->keyBy(fn ($v) => $v->csg_validacion_id.'|'.$v->variedad_validacion_id);
+        $rechazos = app(CompatibilidadCatalogoValidacion::class)->rechazos($temporadaId, $filas
+            ->map(fn (array $f): array => [$articulos->get($f['articulo_validacion_id'] ?? null), $origenes->get($f['origen_validacion_id'] ?? null)])
+            ->filter(fn (array $par): bool => $par[0] !== null && $par[1] !== null));
         $idsExistentes = RecepcionFrutaEmbaladaPallet::query()->whereIn('id', $filas->pluck('id')->filter())->get()->keyBy('id');
 
-        return $filas->map(function (array $fila, int $orden) use ($origenes, $articulos, $combinaciones, $variedades, $idsExistentes, $recepcion, $datos, $clienteCatalogoId): array {
+        return $filas->map(function (array $fila, int $orden) use ($origenes, $articulos, $rechazos, $idsExistentes, $recepcion, $datos, $clienteCatalogoId): array {
             $origen = $origenes->get($fila['origen_validacion_id']);
             $articulo = $articulos->get($fila['articulo_validacion_id']);
             if (! $origen) {
                 throw ValidationException::withMessages(["pallets.{$orden}.origen_validacion_id" => 'El CSG no pertenece al cliente y catálogo activos de esta recepción.']);
             }
+            $rechazo = $articulo === null ? null : ($rechazos[$articulo->id.'|'.$origen->id] ?? null);
             if (! $articulo || ($articulo->cliente_validacion_id !== null && $articulo->cliente_validacion_id !== $clienteCatalogoId)
-                || ! $combinaciones->has($origen->id.'|'.$articulo->id)) {
+                || ($rechazo !== null && $rechazo !== CompatibilidadCatalogoValidacion::MOTIVO_VARIEDAD)) {
                 throw ValidationException::withMessages(["pallets.{$orden}.articulo_validacion_id" => 'La combinación de especie, variedad, embalaje y calibre no está habilitada para este CSG.']);
             }
-            if ($origen->csg_validacion_id !== null && $articulo->variedad_validacion_id !== null
-                && ! $variedades->has($origen->csg_validacion_id.'|'.$articulo->variedad_validacion_id)) {
+            if ($rechazo !== null) {
                 throw ValidationException::withMessages(["pallets.{$orden}.articulo_validacion_id" => 'La variedad seleccionada no está asociada al CSG elegido.']);
             }
             $id = $fila['id'] ?? null;

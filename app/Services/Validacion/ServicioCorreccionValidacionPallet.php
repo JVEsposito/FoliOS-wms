@@ -142,18 +142,11 @@ class ServicioCorreccionValidacionPallet
                 );
             }
 
-            $combinacion = DB::table('combinaciones_validacion')
-                ->where('temporada_id', $validacionBloqueada->temporada_id)
-                ->where('articulo_validacion_id', $articulo->id)
-                ->where('origen_validacion_id', $origen->id)
-                ->where('activo', true)
-                ->first();
-
-            if (! $combinacion) {
-                throw new DomainException(
-                    'La combinación de artículo y origen no se encuentra habilitada.',
-                );
+            $compatibilidad = app(CompatibilidadCatalogoValidacion::class);
+            if (($rechazo = collect($compatibilidad->rechazos($validacionBloqueada->temporada_id, [[$articulo, $origen]]))->first()) !== null) {
+                throw new DomainException($rechazo);
             }
+            $combinacion = $compatibilidad->combinaciones($validacionBloqueada->temporada_id, [[$articulo, $origen]])->first();
 
             $composicionAnterior = collect($snapshot['composicion'] ?? []);
             if (! array_key_exists('composicion', $payload)) {
