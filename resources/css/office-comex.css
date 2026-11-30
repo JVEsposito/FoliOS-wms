@@ -1146,3 +1146,10 @@ button.cx-kpi:focus-visible,
 .cx-workspace > #ccMessage:empty {
     display: none;
 }
+
+/* Servicios: frescura de las fuentes, puntualidad y naves de la planta. */
+.cx-itinerario-planta p { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-control, 8px); font-weight: 600; }
+.cx-itinerario-planta p[data-tone="atencion"] { background: var(--warning-bg); color: var(--warning-text); }
+.cx-itinerario-planta p[data-tone="ok"] { background: var(--success-bg); color: var(--success-text); }
+.cx-itinerario-subtitulo { margin: 20px 0 4px; font-size: 1.05rem; }
+#ciServiciosLista td small, #ciPlanta td small { display: block; }

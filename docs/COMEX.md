@@ -180,6 +180,21 @@ naves con sus ventanas de recepción, cortes documentales y el estado actual de 
 para quien consulta las cargas aunque no vea Comex comercial. Es solo lectura y lo usan el
 calendario de «Operación ahora» y la pantalla de oficina (ver
 `docs/INTERFAZ_OPERACION_AHORA.md`).
+**Servicios: frescura, puntualidad y la planta como fuente.** La pestaña *Servicios*
+(`GET /api/comex/comercial/itinerarios/servicios`) agrupa las salidas por servicio y muestra:
+
+- **Datos:** hasta qué zarpe cubren las fuentes vigentes y a qué emisor pedir la versión
+  nueva. *Por vencer* si cubren menos de 14 días; *Versión antigua* si la última publicación
+  tiene más de 21 días; *Sin datos* si no queda ninguna salida futura.
+- **Puntualidad:** una misma salida (nave, puerto y zarpes a menos de 10 días) que aparece en
+  dos o más versiones publicadas, ya pasado su zarpe, se mide como la diferencia entre el
+  zarpe anunciado la primera vez y el último publicado. *A tiempo* es ±1 día. Muestra el
+  atraso medio y máximo, las canceladas y los últimos cambios. Las fuentes reemplazadas se
+  conservan justamente para esto; las descartadas y retiradas no cuentan.
+- **Naves de la planta:** las naves de los embarques marítimos programados (7 días atrás a
+  45 adelante, leídos por `LectorOperacion`) se cruzan con las fuentes vigentes. Una nave que
+  figura en embarques y en ninguna fuente indica que falta un itinerario: se pide antes de
+  quedarse sin stacking. Las que coinciden muestran su zarpe y servicio.
 
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos

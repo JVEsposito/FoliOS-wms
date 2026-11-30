@@ -12,6 +12,7 @@
         <nav class="cx-tabs" role="tablist" aria-label="Secciones de itinerarios">
             <button type="button" role="tab" id="ciTabBuscar" data-ci-tab="buscar" aria-controls="ciBuscar" aria-selected="true">Buscar salidas</button>
             <button type="button" role="tab" id="ciTabDestinos" data-ci-tab="destinos" aria-controls="ciDestinos" aria-selected="false">Destinos</button>
+            <button type="button" role="tab" id="ciTabServicios" data-ci-tab="servicios" aria-controls="ciServicios" aria-selected="false">Servicios</button>
             <button type="button" role="tab" id="ciTabFuentes" data-ci-tab="fuentes" aria-controls="ciFuentes" aria-selected="false">Fuentes PDF</button>
         </nav>
 
@@ -37,6 +38,15 @@
         <section class="panel cx-panel" id="ciDestinos" role="tabpanel" aria-labelledby="ciTabDestinos" hidden>
             <p>Destinos con salidas desde hoy en las fuentes publicadas: cuántas hay, desde qué puertos, el tránsito y la próxima salida.</p>
             <div id="ciCobertura" class="cx-table-scroll"></div>
+        </section>
+
+        <section class="panel cx-panel" id="ciServicios" role="tabpanel" aria-labelledby="ciTabServicios" hidden>
+            <p>Hasta cuándo cubren las fuentes cada servicio, a quién pedir la versión nueva y cuánto se corren sus zarpes entre una versión y la siguiente.</p>
+            <div id="ciServiciosAviso" class="cx-itinerario-planta" role="status"></div>
+            <div id="ciServiciosLista" class="cx-table-scroll"></div>
+            <h2 class="cx-itinerario-subtitulo">Naves de los embarques de la planta</h2>
+            <p>Embarques marítimos programados desde hace 7 días y hasta 45 días más, cruzados con las fuentes vigentes.</p>
+            <div id="ciPlanta" class="cx-table-scroll"></div>
         </section>
 
         <section class="panel cx-panel" id="ciFuentes" role="tabpanel" aria-labelledby="ciTabFuentes" hidden>

@@ -35,6 +35,7 @@ async function mostrar(nombre) {
     }
     if (nombre === 'destinos') await cargarCobertura();
     if (nombre === 'fuentes') await cargarFuentes();
+    if (nombre === 'servicios') await cargarServicios();
 }
 
 // ---------- Buscar ----------
@@ -106,6 +107,51 @@ $('ciCobertura').onclick = (e) => {
     $('ciSearch').elements.destino.value = boton.dataset.ciDestino;
     safe(async () => { await mostrar('buscar'); await buscar(); });
 };
+
+// ---------- Servicios ----------
+const datosChip = { sin_datos: ['critico', 'Sin datos'], por_vencer: ['atencion', 'Por vencer'], antigua: ['info', 'Versión antigua'], al_dia: ['ok', 'Al día'] };
+const dias = (n) => `${n > 0 ? '+' : ''}${n} día${Math.abs(n) === 1 ? '' : 's'}`;
+async function cargarServicios() {
+    const { data } = await api(`${base}/servicios`);
+    const pendientes = data.servicios.filter((s) => s.estado_datos !== 'al_dia');
+    const faltantes = data.planta.sin_itinerario;
+    const avisos = [
+        pendientes.length ? `${pendientes.length} servicio${pendientes.length === 1 ? '' : 's'} con datos por renovar.` : null,
+        faltantes.length ? `${faltantes.length} nave${faltantes.length === 1 ? '' : 's'} de embarques sin itinerario publicado.` : null,
+    ].filter(Boolean);
+    $('ciServiciosAviso').innerHTML = avisos.length ? `<p data-tone="atencion">${esc(avisos.join(' '))}</p>` : '<p data-tone="ok">Todas las fuentes cubren al menos dos semanas y las naves de los embarques figuran en ellas.</p>';
+    const filas = data.servicios.map((s) => {
+        const [tono, etiqueta] = datosChip[s.estado_datos];
+        const p = s.puntualidad;
+        const puntualidad = p.medidas
+            ? `<strong>${esc(Math.round((p.a_tiempo / p.medidas) * 100))} % a tiempo</strong><small>${esc(p.medidas)} salidas medidas · atraso medio ${esc(dias(p.atraso_promedio))} · máximo ${esc(dias(p.atraso_maximo))}</small>`
+            : '<small>Sin versiones sucesivas para medir.</small>';
+        const cambios = p.ultimos_cambios.map((c) => `<small>${esc(c.nave)}${c.viaje ? ` ${esc(c.viaje)}` : ''}: ${esc(fecha(c.zarpe_anunciado))} → ${esc(fecha(c.zarpe_final))} (${esc(dias(c.atraso))})</small>`).join('');
+        return `<tr>
+            <td><strong>${esc(s.servicio)}</strong><small>${esc(s.navieras.join(', ') || 'Sin naviera')}</small></td>
+            <td><span class="cx-chip cx-chip--${tono}">${esc(etiqueta)}</span><small>${esc(s.estado_datos_texto)}</small></td>
+            <td>${s.proximo_zarpe ? `${esc(fecha(s.proximo_zarpe))}<small>${esc(s.salidas_futuras)} salidas publicadas</small>` : '—'}</td>
+            <td><small>${esc(s.puertos_salida.join(', '))}</small><small>${esc(s.emisores.join(', ') || '—')}</small></td>
+            <td>${puntualidad}${p.canceladas ? `<small>${esc(p.canceladas)} cancelada${p.canceladas === 1 ? '' : 's'}</small>` : ''}</td>
+            <td>${cambios || '<small>—</small>'}</td>
+        </tr>`;
+    }).join('');
+    $('ciServiciosLista').innerHTML = data.servicios.length
+        ? table(['Servicio', 'Datos', 'Próximo zarpe', 'Puertos · fuentes', 'Puntualidad', 'Últimos cambios de zarpe'], filas)
+        : '<p>Aún no hay itinerarios publicados. Súbelos en «Fuentes PDF».</p>';
+
+    const nave = (n, extra) => `<tr>
+        <td><strong>${esc(n.nave)}</strong><small>${esc(n.puertos.join(', ') || 'Puerto sin catálogo')}</small></td>
+        <td>${esc(n.embarques)}<small>${esc(n.clientes)} cliente${n.clientes === 1 ? '' : 's'}${n.despachados ? ` · ${esc(n.despachados)} despachado${n.despachados === 1 ? '' : 's'}` : ''}</small></td>
+        <td>${esc(fecha(n.primera_fecha))}${n.ultima_fecha !== n.primera_fecha ? ` a ${esc(fecha(n.ultima_fecha))}` : ''}</td>
+        <td>${extra}</td>
+    </tr>`;
+    const filasPlanta = [
+        ...faltantes.map((n) => nave(n, '<span class="cx-chip cx-chip--atencion">Sin itinerario</span><small>Ninguna fuente vigente trae esta nave: pide el itinerario.</small>')),
+        ...data.planta.confirmadas.map((n) => nave(n, `<span class="cx-chip cx-chip--ok">Confirmada</span><small>Zarpe ${esc(fecha(n.zarpe))} desde ${esc(n.puerto_salida)}${n.servicio ? ` · ${esc(n.servicio)}` : ''}</small>`)),
+    ].join('');
+    $('ciPlanta').innerHTML = filasPlanta ? table(['Nave', 'Embarques', 'Programados', 'Itinerario'], filasPlanta) : '<p>No hay embarques marítimos con nave asignada en esas fechas.</p>';
+}
 
 // ---------- Fuentes ----------
 $('ciTodas').onchange = () => safe(cargarFuentes);

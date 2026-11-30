@@ -41,6 +41,12 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
             if (path === '/api/acceso-oficina') json = { usuario: identity };
             if (path.endsWith('/contexto')) json = { permisos: { gestionar: true, aprobar: false }, data: {} };
             if (path.endsWith('/itinerarios/cobertura')) json = { data: cobertura };
+            if (path.endsWith('/itinerarios/servicios')) json = { data: { consultado_at: '2026-11-29T09:41:00-03:00', servicios: [
+                { servicio: 'Asia Express', navieras: ['ONE', 'HMM'], puertos_salida: ['CLSAI'], emisores: ['OPERADOR UNO'], ultima_publicacion: '2026-11-28', proximo_zarpe: '2026-12-02', cubre_hasta: '2026-12-09', salidas_futuras: 2,
+                    estado_datos: 'por_vencer', estado_datos_texto: 'Cubre solo hasta el 09-dic (10 días). Pide el itinerario nuevo a OPERADOR UNO.',
+                    puntualidad: { medidas: 4, a_tiempo: 3, atraso_promedio: 1.5, atraso_maximo: 4, canceladas: 1, ultimos_cambios: [{ nave: 'YM SUCCESS', viaje: '041W', zarpe_anunciado: '2026-11-20', zarpe_final: '2026-11-24', atraso: 4 }] } },
+            ], planta: { sin_itinerario: [{ nave: 'NAVE FANTASMA', embarques: 2, clientes: 1, primera_fecha: '2026-12-06', ultima_fecha: '2026-12-06', puertos: ['CLVAP'], despachados: 0 }],
+                confirmadas: [{ nave: 'YM SUCCESS', embarques: 1, clientes: 1, primera_fecha: '2026-12-03', ultima_fecha: '2026-12-03', puertos: ['CLSAI'], despachados: 0, zarpe: '2026-12-05', puerto_salida: 'CLSAI', servicio: 'Asia Express', viaje: '041W' }] } } };
             if (path.endsWith('/itinerarios/salidas')) {
                 searches.push(Object.fromEntries(url.searchParams));
                 json = { data: { destino: { nombre: 'Shanghái', unlocode: 'CNSHA' }, consultado_at: '2026-11-29T09:41:00-03:00', fuentes: [{ id: 'f1', etiqueta: 'OPERADOR UNO itinerario (24-nov)' }],
@@ -69,6 +75,14 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         await page.locator('#ciResultados').getByText('Extra late abierto hasta el dom 29-nov 15:00.').waitFor();
         await page.locator('#ciResultados').getByText('China: 28-11-2026 21:00 · vencido').waitFor();
         await page.locator('#ciResultados').getByText('1 diferencia entre fuentes').waitFor();
+
+        await page.getByRole('tab', { name: 'Servicios' }).click();
+        await page.locator('#ciServiciosAviso').getByText('1 servicio con datos por renovar. 1 nave de embarques sin itinerario publicado.').waitFor();
+        await page.locator('#ciServiciosLista').getByText('75 % a tiempo').waitFor();
+        await page.locator('#ciServiciosLista').getByText('YM SUCCESS 041W: 20-11-2026 → 24-11-2026 (+4 días)').waitFor();
+        await page.locator('#ciServiciosLista').getByText('Pide el itinerario nuevo a OPERADOR UNO.', { exact: false }).waitFor();
+        await page.locator('#ciPlanta').getByText('Ninguna fuente vigente trae esta nave: pide el itinerario.').waitFor();
+        await page.locator('#ciPlanta').getByText('Zarpe 05-12-2026 desde CLSAI · Asia Express').waitFor();
 
         await page.getByRole('tab', { name: 'Fuentes PDF' }).click();
         await page.locator('#ciUpload input[type=file]').setInputFiles({ name: 'cuadro.pdf', mimeType: 'application/pdf', buffer: readFileSync(pdf) });
