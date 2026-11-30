@@ -9,8 +9,8 @@ use App\Models\CondicionSag;
 use App\Models\OrigenValidacion;
 use App\Models\RecepcionFrutaEmbalada;
 use App\Models\UmbralPrefrioEspecie;
+use App\Services\Validacion\CompatibilidadCatalogoValidacion;
 use DomainException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /** Revisión del borrador y del catálogo real de la captura (#394). */
@@ -33,12 +33,12 @@ class ContratoRecepcionEmbalada
         $origenes = OrigenValidacion::whereIn('id', $pallets->pluck('origen_validacion_id'))->whereIn('cliente_validacion_id', $catalogos)
             ->where('temporada_id', $cabecera['temporada_id'])->where('activo', true)->get()->keyBy('id');
         $articulos = ArticuloValidacion::whereIn('id', $pallets->pluck('articulo_validacion_id'))->where('temporada_id', $cabecera['temporada_id'])->where('activo', true)->get()->keyBy('id');
-        $combinaciones = DB::table('combinaciones_validacion')->where('temporada_id', $cabecera['temporada_id'])->where('activo', true)
-            ->whereIn('origen_validacion_id', $origenes->keys())->whereIn('articulo_validacion_id', $articulos->keys())->get()->keyBy(fn ($c) => $c->origen_validacion_id.'|'.$c->articulo_validacion_id);
-        $variedades = DB::table('csg_variedades_validacion')->whereIn('csg_validacion_id', $origenes->pluck('csg_validacion_id')->filter())->get()->keyBy(fn ($v) => $v->csg_validacion_id.'|'.$v->variedad_validacion_id);
+        $rechazos = app(CompatibilidadCatalogoValidacion::class)->rechazos($cabecera['temporada_id'], $pallets
+            ->map(fn ($p): array => [$articulos->get($p->articulo_validacion_id), $origenes->get($p->origen_validacion_id)])
+            ->filter(fn (array $par): bool => $par[0] !== null && $par[1] !== null));
         $umbrales = UmbralPrefrioEspecie::all()->keyBy(fn ($u) => mb_strtoupper(trim($u->especie)));
         $sagActivas = CondicionSag::whereIn('id', $pallets->pluck('condicion_sag_id')->filter())->where('activo', true)->pluck('id');
-        $detalles = $pallets->map(function ($modelo) use ($origenes, $articulos, $combinaciones, $variedades, $umbrales, $sagActivas): array {
+        $detalles = $pallets->map(function ($modelo) use ($origenes, $articulos, $rechazos, $umbrales, $sagActivas): array {
             $p = $modelo->getAttributes();
             Validator::make($p, [
                 'folio_origen' => ['required', 'string', 'max:50', 'regex:/^[\x20-\x7E]+$/D'],
@@ -47,9 +47,7 @@ class ContratoRecepcionEmbalada
             ])->validate();
             $origen = $origenes->get($p['origen_validacion_id']);
             $articulo = $articulos->get($p['articulo_validacion_id']);
-            if (! $origen || ! $articulo || ($articulo->cliente_validacion_id !== null && $articulo->cliente_validacion_id !== $origen->cliente_validacion_id)
-                || ! $combinaciones->has($origen->id.'|'.$articulo->id)
-                || ($origen->csg_validacion_id && $articulo->variedad_validacion_id && ! $variedades->has($origen->csg_validacion_id.'|'.$articulo->variedad_validacion_id))) {
+            if (! $origen || ! $articulo || isset($rechazos[$articulo->id.'|'.$origen->id])) {
                 throw new DomainException('El CSG, especie, variedad, embalaje o calibre ya no pertenece al catálogo autorizado de esta recepción.');
             }
             if ($p['condicion_sag_id'] && ! $sagActivas->contains($p['condicion_sag_id'])) {

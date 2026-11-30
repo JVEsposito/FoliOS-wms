@@ -44,20 +44,25 @@ class ServicioProyeccionParcialValidacion
         // Retira también las filas con el nombre o padre anterior, conservando sus IDs e historial.
         DB::table($tabla)->where('temporada_id', $temporada->id)->where($campo, $elemento->id)
             ->where('activo', true)->update(['activo' => false, 'updated_at' => now()]);
-        DB::table('combinaciones_validacion')->where('temporada_id', $temporada->id)->where('activo', true)
-            ->whereIn($articulo ? 'origen_validacion_id' : 'articulo_validacion_id',
-                DB::table($articulo ? 'origenes_validacion' : 'articulos_validacion')->select('id')
-                    ->where('temporada_id', $temporada->id)->whereNotNull($articulo ? 'csg_validacion_id' : 'especie_validacion_id'))
-            ->whereIn($articulo ? 'articulo_validacion_id' : 'origen_validacion_id',
-                DB::table($tabla)->select('id')->where('temporada_id', $temporada->id)->where($campo, $elemento->id))
-            ->update(['activo' => false, 'updated_at' => now()]);
+        $pares = ServicioProyeccionCatalogoValidacion::paresPrecalculados();
+        if ($pares) {
+            DB::table('combinaciones_validacion')->where('temporada_id', $temporada->id)->where('activo', true)
+                ->whereIn($articulo ? 'origen_validacion_id' : 'articulo_validacion_id',
+                    DB::table($articulo ? 'origenes_validacion' : 'articulos_validacion')->select('id')
+                        ->where('temporada_id', $temporada->id)->whereNotNull($articulo ? 'csg_validacion_id' : 'especie_validacion_id'))
+                ->whereIn($articulo ? 'articulo_validacion_id' : 'origen_validacion_id',
+                    DB::table($tabla)->select('id')->where('temporada_id', $temporada->id)->where($campo, $elemento->id))
+                ->update(['activo' => false, 'updated_at' => now()]);
+        }
 
         if ($articulo) {
             $this->articulos($temporada, $elemento, $campo);
         } else {
             $this->origenes($temporada, $elemento);
         }
-        $this->combinaciones($temporada, $articulo ? 'a' : 'o', $campo, $elemento->id);
+        if ($pares) {
+            $this->combinaciones($temporada, $articulo ? 'a' : 'o', $campo, $elemento->id);
+        }
     }
 
     private function articulos(Temporada $temporada, Model $elemento, string $campo): void

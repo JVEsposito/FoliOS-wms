@@ -2,6 +2,8 @@
 
 Los guardados habituales de categoría, especie, variedad, calibre, envase, marca y CSG dejan de reconstruir toda la temporada. La proyección toca únicamente artículos u orígenes dependientes del maestro modificado. Las combinaciones se obtienen mediante la relación de variedades autorizadas por CSG y la propiedad del envase. Se recorren los artículos u orígenes afectados en grupos de 100 y se guardan en lotes de 500 filas. El cruce no se pagina con OFFSET: cada página lo volvía a recorrer y ordenar completo, y con 1,5 millones de combinaciones un calibre nuevo repetía la consulta cientos de veces. Se mantienen IDs y códigos externos existentes y no se borran referencias históricas.
 
+Con `WMS_VALIDACION_PARES_PRECALCULADOS=false` el guardado parcial actualiza solo artículos u orígenes y no escribe combinaciones: la regla las reemplaza y cada par se guarda cuando un pallet lo usa (ver `docs/MODULO_VALIDACION_PALLETS.md`, «La regla en lugar de los pares»).
+
 ## El catálogo no bloquea la temporada
 
 Casi todas las tablas operativas (recepciones de Romana, lotes MP, Validación MP, movimientos de envases y otras) tienen una FK a `temporadas`, y cada inserción en ellas toma un bloqueo compartido de la fila de la temporada. Hasta el 24-11-2026, el catálogo bloqueaba esa fila durante todo el cálculo de combinaciones, y Romana y lotes esperaban con él. Con 1,5 millones de combinaciones, eso eran minutos, por encima de los 50 segundos que espera MySQL.

@@ -42,26 +42,20 @@ class ComposicionCalibresValidacion
                 }
             }
         }
-        $combinaciones = DB::table('combinaciones_validacion')->where('temporada_id', $temporadaId)
-            ->whereIn('articulo_validacion_id', $articuloIds)->whereIn('origen_validacion_id', $origenIds)
-            ->where('activo', true)->get()->keyBy(fn ($fila) => $fila->articulo_validacion_id.'|'.$fila->origen_validacion_id);
-        $variedades = DB::table('csg_variedades_validacion')
-            ->whereIn('csg_validacion_id', $origenes->pluck('csg_validacion_id')->filter()->unique())
-            ->whereIn('variedad_validacion_id', $articulos->pluck('variedad_validacion_id')->filter()->unique())
-            ->get()->keyBy(fn ($fila) => $fila->csg_validacion_id.'|'.$fila->variedad_validacion_id);
+        $compatibilidad = app(CompatibilidadCatalogoValidacion::class);
+        $pares = $lineas->map(fn (array $linea): array => [
+            $articulos->get($linea['articulo_validacion_id'] ?? $principal->id), $origenes->get($linea['origen_validacion_id']),
+        ]);
+        if (($rechazo = collect($compatibilidad->rechazos($temporadaId, $pares))->first()) !== null) {
+            throw new DomainException($rechazo);
+        }
+        $combinaciones = $compatibilidad->combinaciones($temporadaId, $pares);
         $claves = [];
 
-        return $lineas->map(function (array $linea) use ($principal, $articulos, $origenes, $combinaciones, $variedades, $fecha, $normalizar, &$claves): array {
+        return $lineas->map(function (array $linea) use ($principal, $articulos, $origenes, $combinaciones, $fecha, $normalizar, &$claves): array {
             $articulo = $articulos->get($linea['articulo_validacion_id'] ?? $principal->id);
             $origen = $origenes->get($linea['origen_validacion_id']);
             $combinacion = $combinaciones->get($articulo->id.'|'.$origen->id);
-            if (! $combinacion) {
-                throw new DomainException('Una de las combinaciones de artículo y CSG no se encuentra habilitada.');
-            }
-            if ($articulo->variedad_validacion_id !== null && $origen->csg_validacion_id !== null
-                && ! $variedades->has($origen->csg_validacion_id.'|'.$articulo->variedad_validacion_id)) {
-                throw new DomainException('La variedad seleccionada no está asociada al CSG elegido.');
-            }
             $lote = ProyeccionTrazabilidadFolio::normalizarCodigo($linea['lote_materia_prima'] ?? null);
             $proceso = ProyeccionTrazabilidadFolio::normalizarCodigo($linea['proceso_packing'] ?? null);
             $clave = implode('|', [$normalizar($articulo->calibre), $origen->id, $lote, $proceso]);

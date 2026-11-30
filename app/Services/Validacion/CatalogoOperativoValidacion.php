@@ -121,15 +121,8 @@ class CatalogoOperativoValidacion
      */
     public function delCliente(string $temporadaId, string $cliente): array
     {
-        $pares = DB::table('combinaciones_validacion as combinacion')
-            ->join('articulos_validacion as articulo', 'articulo.id', '=', 'combinacion.articulo_validacion_id')
-            ->join('origenes_validacion as origen', 'origen.id', '=', 'combinacion.origen_validacion_id')
-            ->where('combinacion.temporada_id', $temporadaId)
-            ->where('combinacion.activo', true)
-            ->where('articulo.activo', true)
-            ->where('origen.activo', true)
-            ->where('origen.cliente', $cliente)
-            ->get(['combinacion.origen_validacion_id', 'combinacion.articulo_validacion_id']);
+        // La regla, no la tabla de combinaciones: la corrección no recorre el cruce completo.
+        $pares = app(CompatibilidadCatalogoValidacion::class)->paresDelCliente($temporadaId, $cliente);
         $articulos = DB::table('articulos_validacion as articulo')
             ->leftJoin('envases_validacion as envase', 'envase.id', '=', 'articulo.envase_validacion_id')
             ->whereIn('articulo.id', $pares->pluck('articulo_validacion_id')->unique()->values())
