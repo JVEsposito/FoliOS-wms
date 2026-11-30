@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { chromium } from 'playwright';
 
+// La planta opera en hora de Chile: el navegador y las fechas de la prueba también, aunque CI corra en UTC.
+process.env.TZ = 'America/Santiago';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const pad = (value) => String(value).padStart(2, '0');
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -34,7 +36,7 @@ const vessels = () => ({ data: [
 
 async function open(width, page, file, { failBoard = () => false } = {}) {
     const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox', '--disable-gpu'] });
-    const context = await browser.newContext({ viewport: { width, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, timezoneId: 'America/Santiago' });
     await context.addInitScript(() => {
         localStorage.setItem('estiba_wms_office_token', 'fixture');
         localStorage.setItem('estiba_wms_office_identity', JSON.stringify({ nombre: 'Pantalla Oficina', rol: 'consulta', puede_consultar_cargas: true, puede_consultar_panel_gerencial: true, perfil_acceso: { codigo: 'PANTALLA_DESPACHO', nombre: 'Pantalla de despacho' } }));
