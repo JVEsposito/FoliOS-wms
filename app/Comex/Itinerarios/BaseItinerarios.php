@@ -115,9 +115,10 @@ class BaseItinerarios
      *
      * @return list<array<string, mixed>>
      */
-    public function naves(string $desde, string $hasta, ?string $buscar = null): array
+    public function naves(string $desde, string $hasta, ?string $buscar = null, ?CarbonImmutable $ahora = null): array
     {
         $clave = Claves::de($buscar);
+        $ahora ??= CarbonImmutable::now(config('app.timezone'));
         $margen = [CarbonImmutable::parse($desde)->subDays(8)->toDateString(), CarbonImmutable::parse($hasta)->addDays(8)->toDateString()];
 
         return collect($this->fusion->fusionar($this->salidasVigentes()->whereBetween('zarpe', $margen)
@@ -130,6 +131,10 @@ class BaseItinerarios
                 'arribos' => collect($v['arribos'])->map(fn (array $a): array => ['puerto' => $a['puerto'], 'unlocode' => $a['unlocode'], 'llegada' => $a['llegada']])->all(),
                 'fuentes' => array_column($v['fuentes'], 'etiqueta'),
                 'discrepancias' => $v['discrepancias'],
+                // Para el calendario de despacho: hasta cuándo recibe el puerto y los cortes documentales.
+                'ventanas' => collect($v['ventanas'])->sortBy('hasta')->values()->all(),
+                'cortes' => $this->cortes($v['cortes'], $ahora),
+                'recepcion' => $this->recepcion($v, $ahora),
             ])->values()->take(300)->all();
     }
 

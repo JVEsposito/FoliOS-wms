@@ -646,10 +646,12 @@ class AdministracionAccesoApiTest extends TestCase
                 'nombre' => 'Administrador',
             ]);
 
-        // Además de un perfil por rol, las migraciones crean Contraparte SAG y Consolidación de despacho.
-        $this->assertCount(count(RolUsuario::internos()) + 2, $respuestaCatalogo->json('data'));
+        // Además de un perfil por rol, las migraciones crean Contraparte SAG, Consolidación de despacho
+        // y la Pantalla de despacho de oficina.
+        $this->assertCount(count(RolUsuario::internos()) + 3, $respuestaCatalogo->json('data'));
         $respuestaCatalogo->assertJsonFragment(['codigo' => 'CONTRAPARTE_SAG']);
         $respuestaCatalogo->assertJsonFragment(['codigo' => 'CONSOLIDACION']);
+        $respuestaCatalogo->assertJsonFragment(['codigo' => 'PANTALLA_DESPACHO']);
         $this->assertCount(count(RolUsuario::internos()), $respuestaCatalogo->json('roles_base'));
         foreach ($respuestaCatalogo->json('roles_base') as $rolBase) {
             $this->assertContains('administracion.accesos', $rolBase['modulos_disponibles']);

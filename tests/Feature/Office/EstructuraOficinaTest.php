@@ -222,6 +222,17 @@ class EstructuraOficinaTest extends TestCase
         }
     }
 
+    public function test_pantalla_de_despacho_exporta_su_vista(): void
+    {
+        $html = $this->get('/oficina/frigorifico/despacho/pantalla')->assertOk()->getContent();
+        $this->assertStringContainsString('id="dispatchScreenRows"', $html);
+        $this->assertStringContainsString('id="dispatchScreenStale"', $html);
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/pantalla-despacho.html'), $html);
+        }
+    }
+
     public function test_capacidad_materiales_tiene_formularios_y_navegacion(): void
     {
         $html = $this->get('/oficina/materiales/capacidad')->assertOk()->getContent();

@@ -5,7 +5,8 @@ import { createAvailabilityTracker, operatorPresenceLabel } from './shared/opera
 import { createUuid } from './shared/uuid.js';
 import { createOperationalPoller } from './shared/operational-poller';
 import { buildAttention, buildOperationTabBadges } from './shared/operation-now-attention';
-import { createOperationTabs } from './shared/operation-now-tabs';
+import { createOperationTabs, DEFAULT_OPERATION_TAB } from './shared/operation-now-tabs';
+import { mountDispatchCalendar } from './shared/dispatch-calendar-view.js';
 import { buildCycleComparison, renderCycleComparison } from './shared/operation-cycle-comparison';
 import { buildCycleReplay, renderCycleReplay } from './shared/operation-cycle-replay';
 import { plannerProcessCause, plannerProcessWarnings } from './shared/planner-process-health';
@@ -2113,9 +2114,11 @@ elements.comparisonDialog.addEventListener('click', (event) => {
 
 // Pestañas: solo la persona cambia de vista. Al cambiar, el contenido parte bajo la barra.
 let tabsReady = false;
+let dispatchCalendar = null;
 const operationTabs = createOperationTabs({
     root: elements.content,
-    onChange: () => {
+    onChange: (tab) => {
+        if (tab === 'calendario') dispatchCalendar?.sync();
         if (!tabsReady) return;
         const stuck = Number.parseFloat(getComputedStyle(elements.tabsNav).top);
         if (!Number.isFinite(stuck)) return;
@@ -2124,6 +2127,12 @@ const operationTabs = createOperationTabs({
     },
 });
 tabsReady = true;
+const canSeeDispatchCalendar = () => can('puede_consultar_cargas') && hasModule('frigorifico.cargas');
+dispatchCalendar = mountDispatchCalendar({
+    api,
+    allowed: () => Boolean(state.token && state.identity) && canSeeDispatchCalendar(),
+    isActive: () => operationTabs.current === 'calendario',
+});
 
 elements.attentionArea.addEventListener('change', () => {
     state.attentionArea = elements.attentionArea.value;
@@ -2228,6 +2237,9 @@ async function boot() {
     const validationLink = byId('operationOpenValidation');
     if (validationLink) validationLink.hidden = !can('puede_consultar_validaciones_pallet') || !hasModule('frigorifico.validacion');
     if (pinElements.open) pinElements.open.hidden = !can('puede_gestionar_pines_operadores');
+    // El calendario de despacho solo existe para quien consulta las cargas.
+    if (!canSeeDispatchCalendar() && operationTabs.current === 'calendario') operationTabs.activate(DEFAULT_OPERATION_TAB);
+    dispatchCalendar.sync();
 
     let initialDelayMs = null;
     if (!navigator.onLine) {

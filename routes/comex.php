@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Route;
  * registros operativos. Ver docs/COMEX.md.
  */
 Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
+    // Naves y stacking para el calendario y la pantalla de despacho: solo lectura de la base de
+    // itinerarios, visible para quien consulta las cargas aunque no vea Comex comercial.
+    Route::get('/despacho/naves', [Itinerarios::class, 'naves'])->middleware('can:consultar-cargas-operacion');
     Route::middleware('can:consultar-comercial-comex')->prefix('comercial')->group(function (): void {
         Route::get('/bookings', [Bookings::class, 'index']);
         Route::get('/bookings/{booking}', [Bookings::class, 'show'])->whereUuid('booking');

@@ -31,6 +31,53 @@ siempre incluyen evidencia y un acceso a la oficina donde puede revisarse la
 condición. No representan una nueva severidad persistida ni ejecutan acciones de
 negocio.
 
+## Calendario de despacho y pantalla de oficina
+
+La pestaña **Calendario** (solo para quien consulta las cargas, módulo `frigorifico.cargas`)
+muestra la semana o el día con:
+
+- los embarques programados (no cancelados) con hora, cliente, pallets, destinos, nave y el
+  avance de su carga: cargados, en andén, andén y estado (`Cargando`, `Lista en andén`,
+  `En preparación`, `Despachada`, `Sin carga publicada`);
+- una franja de **zarpes** por día con las naves de la base de itinerarios de Comex, el
+  semáforo de recepción en el puerto (forma y color: ● stacking, ▲ late/extra late,
+  ◆ por abrir, ■ cerrada) y cuántos embarques de la planta van en cada una;
+- las cargas activas que no pertenecen a ningún embarque de esas fechas.
+
+Alertas, calculadas en el navegador al cruzar cada embarque con su nave (mismo nombre y
+zarpe entre 3 días antes y 21 días después de la fecha programada):
+
+| Alerta | Nivel | Cuándo |
+|---|---|---|
+| Programado después del zarpe | crítico | la fecha del embarque es posterior al zarpe |
+| Después del cierre de recepción | crítico | la hora programada pasa la última ventana (stacking, late o extra late) |
+| Requiere late | aviso | pasa el stacking normal pero cae en late o extra late |
+| Corte documental vencido | crítico | un corte venció hace menos de 2 días y la carga sigue abierta |
+| Corte documental cercano | aviso | un corte vence en las próximas 24 horas y la carga sigue abierta |
+| Fuentes no coinciden | aviso | las fuentes del itinerario difieren en zarpe, nave o estado |
+| Sin itinerario | dato | la nave del embarque no figura en las fuentes publicadas |
+
+Una carga cerrada no genera alertas. Las ventanas estimadas por regla semanal se marcan
+«(estimado)». La pestaña lleva una insignia con las alertas desde hoy.
+
+Datos: `GET /api/despacho/tablero?desde&hasta` (hasta 32 días, `consultar-cargas-operacion`)
+entrega embarques y el resumen de despacho; responde 304 mientras no cambien las cargas,
+los embarques ni sus instructivos. Las naves vienen de `GET /api/comex/despacho/naves`, que
+lee la base de itinerarios con el mismo permiso de cargas y sin abrir Comex comercial. Si
+Comex no responde, el calendario sigue con embarques y cargas y lo indica.
+
+La **Pantalla de despacho** (`/oficina/frigorifico/despacho/pantalla`) es la vista para un
+televisor horizontal de oficina: cargas de hoy y cargas en curso, hora programada y hora de
+llegada del camión, andén, carguío en celdas de pallets, estado, alertas de hoy a pasado
+mañana (incluidas incidencias abiertas y salidas restringidas por SAG) y próximos zarpes. Se
+refresca cada 15 s, rota páginas de 8 cargas cada 15 s, muestra la hora y «actualizado hace…»,
+y se marca en rojo si pasa más de un minuto sin datos nuevos. En **modo pantalla** oculta el
+menú y pasa a pantalla completa; el botón aparece al pasar el cursor y `Esc` sale. El perfil
+de acceso **Pantalla de despacho** (`PANTALLA_DESPACHO`, rol consulta, solo módulo de
+despacho) entra directo a esta vista y en modo pantalla; para retirar un equipo basta con
+desactivar su usuario o cerrar su sesión desde Accesos. `?pantalla=1` o `?pantalla=0` fuerzan
+el modo en cualquier usuario.
+
 ## Contrato visual
 
 La composición toma como referencia las maquetas corporativas entregadas para

@@ -112,6 +112,7 @@ use App\Http\Controllers\Api\SesionesAccesoAdministracionController;
 use App\Http\Controllers\Api\SesionEstibaController;
 use App\Http\Controllers\Api\SolicitudCargaClienteController;
 use App\Http\Controllers\Api\SupervisionMaterialesController;
+use App\Http\Controllers\Api\TableroDespachoController;
 use App\Http\Controllers\Api\TomaInventarioMaterialController;
 use App\Http\Controllers\Api\TransferenciaClienteMaterialController;
 use App\Http\Controllers\Api\TransformacionMaterialController;
@@ -868,6 +869,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('can:consultar-cargas-operacion')->group(function () {
         Route::get('/cargas/operacion-turno', [CargaController::class, 'operacionTurno'])->name('api.cargas.operacion-turno');
         Route::get('/cargas/pendientes', [CargaController::class, 'pendientes']);
+        Route::get('/despacho/tablero', TableroDespachoController::class);
         Route::get('/cargas/reingresos', [ReingresoCamaraController::class, 'index']);
         Route::get('/cargas/{carga}/tareas', [DespachoFrigorificoController::class, 'tareas']);
         Route::get('/cargas/{carga}/plan-extraccion', [DespachoFrigorificoController::class, 'planExtraccion']);
