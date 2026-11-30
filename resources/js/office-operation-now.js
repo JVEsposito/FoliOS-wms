@@ -1463,8 +1463,18 @@ function reentryTask(item) {
     if (item.estado === 'ubicado') {
         return `${signal('Ubicado', 'success')}<span class="operation-now-subtext">${escapeHtml([item.ubicado_en, item.ubicado_por, item.ubicado_at && dateTime(item.ubicado_at, { timeOnly: true })].filter(Boolean).join(' · '))}</span>`;
     }
+    const status = item.programacion;
+    if (status?.estado === 'folio_inactivo') {
+        return `${signal('Folio inactivo', 'warning')}<span class="operation-now-subtext">${escapeHtml(status.motivo)}</span>`;
+    }
+    if (status?.estado === 'ubicacion_por_confirmar') {
+        const { movimiento_id, camara, posicion } = status.ubicacion;
+        const button = can('puede_gestionar_cargas') ? `<button type="button" class="operation-now-pin-button"
+            data-confirm-reentry="${escapeHtml(item.id)}" data-movement-id="${escapeHtml(movimiento_id)}"
+            data-location="${escapeHtml(`${camara} · ${posicion}`)}" data-folio="${escapeHtml(item.folio.numero_folio)}">Confirmar ubicación</button>` : '';
+        return `${signal('Ubicación por confirmar', 'warning')}<span class="operation-now-subtext">${escapeHtml(status.motivo)}</span>${button}`;
+    }
     if (!item.tarea || ['completada', 'cancelada'].includes(item.tarea.estado)) {
-        const status = item.programacion;
         const button = status?.puede_programar && can('puede_gestionar_cargas')
             ? `<button type="button" class="operation-now-pin-button" data-program-reentry="${escapeHtml(item.id)}">Programar labor</button>` : '';
         return `${signal('Pendiente de labor', 'warning')}<span class="operation-now-subtext">${escapeHtml(status?.motivo || 'Revisa la programación del reingreso.')}</span>${button}`;
@@ -1500,19 +1510,31 @@ function renderReentries(dispatch) {
 }
 
 elements.reentryRows.addEventListener('click', async (event) => {
-    const button = event.target.closest('[data-program-reentry]');
+    const button = event.target.closest('[data-program-reentry], [data-confirm-reentry]');
     if (!button || button.disabled || !can('puede_gestionar_cargas')) return;
+    const { confirmReentry, programReentry, movementId, location, folio } = button.dataset;
+    if (confirmReentry && !window.confirm(`¿Verificaste físicamente que el folio ${folio} está en ${location}?`)) return;
+
     button.disabled = true;
     try {
-        const { data } = await api(`/api/cargas/reingresos/${encodeURIComponent(button.dataset.programReentry)}/programar`, { method: 'POST' });
-        toast(data.programacion?.estado === 'programada' ? 'Labor de reingreso disponible en Labores.' : data.programacion?.motivo || 'Revisa el estado de la labor.');
-        await load({ silent: true });
+        const url = `/api/cargas/reingresos/${encodeURIComponent(confirmReentry || programReentry)}`;
+        if (confirmReentry) {
+            await api(`${url}/confirmar-ubicacion`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ movimiento_id: movementId, confirmacion_fisica: true }),
+            });
+            toast('Ubicación confirmada. Reingreso cerrado.');
+        } else {
+            const { data } = await api(`${url}/programar`, { method: 'POST' });
+            toast(data?.programacion?.estado === 'programada' ? 'Labor de reingreso disponible en Labores.' : data?.programacion?.motivo || 'Revisa el estado de la labor.');
+        }
     } catch (error) {
         toast(error.message, true);
-        await load({ silent: true });
     } finally {
         button.disabled = false;
     }
+    await load({ silent: true });
 });
 
 function incidentContext(incident) {

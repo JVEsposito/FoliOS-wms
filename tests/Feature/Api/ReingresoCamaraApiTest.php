@@ -8,9 +8,11 @@ use App\Enums\TipoBulto;
 use App\Enums\TipoMovimiento;
 use App\Enums\TipoPlanOperacional;
 use App\Jobs\RecalcularArbitrajePlanificador;
+use App\Models\BandaOperacional;
 use App\Models\Carga;
 use App\Models\Folio;
 use App\Models\LaborCamarero;
+use App\Models\Movimiento;
 use App\Models\PlanOperacional;
 use App\Models\Posicion;
 use App\Models\ReingresoFolioCamara;
@@ -20,8 +22,10 @@ use App\Models\User;
 use App\Services\Cargas\ServicioReingresoCamara;
 use App\Services\Estiba\ServicioMovimientoEstiba;
 use App\Services\Estiba\ServicioPlanesOperacionales;
+use App\Services\Estiba\ServicioSesionEstiba;
 use App\Services\Existencias\ServicioExistencias;
 use App\Services\Planificador\CatalogoLaborCamarero;
+use App\Services\Validacion\ServicioRepaletizaje;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Concerns\PreparaDespachoFrigorifico;
@@ -241,6 +245,93 @@ class ReingresoCamaraApiTest extends TestCase
             ->firstWhere('folio', $folio->numero_folio);
         $this->assertSame("Pendiente de reingreso a cámara ({$carga->codigo})", $fila['etapa_actual']);
         $this->assertSame('Pendiente de reingreso', $fila['estado_operacional']);
+    }
+
+    public function test_correccion_administrativa_de_la_ubicacion_cierra_el_reingreso(): void
+    {
+        [$contexto, , $folio] = $this->cargaCanceladaConPalletEnAnden();
+        $reingreso = $folio->reingresoPendiente()->sole();
+        app(ServicioSesionEstiba::class)->cerrar($contexto['sesion'], $contexto['operador']);
+        BandaOperacional::create(['camara_id' => $contexto['camara']->id, 'numero' => 1, 'modo' => 'operativa',
+            'usos_permitidos' => ['transito_pt'], 'version' => 1]);
+        $admin = $contexto['administrador'];
+        $this->conToken($admin->createToken('oficina', ['oficina'])->plainTextToken);
+        $consulta = $this->getJson('/api/intervenciones-planificador/pallets?folio='.$folio->numero_folio)->assertOk()->json('data');
+        $movimientoId = $this->postJson('/api/intervenciones-planificador/pallets/'.$folio->id, [
+            'operacion_id' => (string) Str::uuid(), 'accion' => 'corregir_ubicacion', 'revision' => $consulta['revision'],
+            'motivo' => 'Pallet recibido y verificado en cámara.', 'confirmacion_fisica' => true,
+            'camara_id' => $contexto['camara']->id, 'banda' => 1, 'posicion' => 2, 'nivel' => 1,
+            'version_plano_destino' => $contexto['camara']->refresh()->version_plano,
+        ])->assertOk()->json('data.movimiento_id');
+
+        $this->assertSame('ubicado', $reingreso->refresh()->estado->value);
+        $this->assertSame($movimientoId, $reingreso->movimiento_ubicacion_id);
+        $this->assertSame($admin->id, $reingreso->ubicado_por_user_id);
+        $this->assertNull($reingreso->folio_pendiente_id);
+    }
+
+    public function test_reconcilia_ubicacion_previa_y_habilita_el_despacho_nacional(): void
+    {
+        [$contexto, , $folio] = $this->cargaCanceladaConPalletEnAnden();
+        $reingreso = $folio->reingresoPendiente()->sole();
+        $posicion = Posicion::query()->where('camara_id', $contexto['camara']->id)->where('posicion', 2)->sole();
+        $ruta = "/api/cargas/reingresos/{$reingreso->id}/confirmar-ubicacion";
+        $this->conToken($contexto['tokenOficina'])->postJson($ruta, [
+            'movimiento_id' => (string) Str::uuid(), 'confirmacion_fisica' => true,
+        ])->assertConflict();
+
+        $movimiento = app(ServicioMovimientoEstiba::class)->ubicar(
+            operacionId: (string) Str::uuid(),
+            numeroFolio: $folio->numero_folio,
+            tipoBulto: TipoBulto::Pallet,
+            posicionDestino: $posicion,
+            sesionDestino: $contexto['sesion'],
+            usuario: $contexto['operador'],
+            dispositivo: $contexto['dispositivo'],
+            versionDestinoConocida: $contexto['camara']->refresh()->version_plano,
+            generadoDispositivoAt: now(),
+        );
+        // Reproduce una ubicación registrada antes del parche que dejó abierto el reingreso.
+        $reingreso->refresh()->update(['estado' => 'pendiente', 'folio_pendiente_id' => $folio->id, 'movimiento_ubicacion_id' => null,
+            'camara_ubicacion_id' => null, 'ubicado_por_user_id' => null, 'ubicado_at' => null]);
+        $folio->refresh()->update(['datos_externos' => ['cantidad_cajas' => 20, 'csg' => '1003']]);
+
+        $datos = ['movimiento_id' => $movimiento->id, 'confirmacion_fisica' => true];
+        $this->conToken($contexto['token'])->postJson($ruta, $datos)->assertForbidden();
+        $this->conToken($contexto['administrador']->createToken('oficina', ['oficina'])->plainTextToken)
+            ->getJson('/api/operacion-ahora')->assertOk()
+            ->assertJsonPath('data.despacho.reingresos.0.programacion.estado', 'ubicacion_por_confirmar')
+            ->assertJsonPath('data.despacho.reingresos.0.programacion.ubicacion.posicion', $posicion->etiqueta);
+
+        $consultaNacional = '/api/despacho-nacional-pt/folio?numero='.$folio->numero_folio;
+        $this->conToken($contexto['tokenOficina'])->getJson($consultaNacional)->assertConflict()
+            ->assertJsonPath('message', 'Termina el prefrío o el reingreso en curso antes de separar cajas.');
+        $this->postJson($ruta, [...$datos, 'confirmacion_fisica' => false])->assertUnprocessable();
+        $this->postJson($ruta, [...$datos, 'movimiento_id' => (string) Str::uuid()])->assertConflict();
+        $folio->update(['activo' => false]);
+        $this->getJson('/api/cargas/reingresos')->assertOk()->assertJsonPath('data.0.programacion.estado', 'folio_inactivo');
+        $this->postJson($ruta, $datos)->assertConflict();
+        $folio->update(['activo' => true]);
+        $this->planificadorGuiado();
+        $this->assertSame(['programados' => 0, 'bloqueados' => 0], app(ServicioReingresoCamara::class)->recuperarPendientes());
+
+        $cantidadMovimientos = Movimiento::count();
+        $this->postJson($ruta, $datos)->assertOk()->assertJsonPath('data.estado', 'ubicado');
+        $this->postJson($ruta, $datos)->assertOk()->assertJsonPath('data.id', $reingreso->id);
+        $this->assertSame($cantidadMovimientos, Movimiento::count());
+        $this->assertSame($contexto['despachador']->id, $reingreso->refresh()->ubicado_por_user_id);
+        $this->assertSame($movimiento->id, $reingreso->movimiento_ubicacion_id);
+        $this->getJson($consultaNacional)->assertOk();
+
+        $linea = app(ServicioRepaletizaje::class)->composicionFolio($folio)[0];
+        $partida = $this->postJson('/api/despacho-nacional-pt/partidas', [
+            'operacion_id' => (string) Str::uuid(), 'folio_id' => $folio->id, 'cajas_esperadas' => 20,
+            'composicion' => [['clave' => $linea['clave'], 'cajas' => 8]], 'motivo' => 'Reclasificación a mercado nacional', 'confirmado' => true,
+        ])->assertCreated()->json('data.id');
+        $this->postJson('/api/despacho-nacional-pt/despachos', [
+            'operacion_id' => (string) Str::uuid(), 'partidas' => [$partida], 'guia' => '00123',
+            'destinatario' => 'Mercado Central', 'patente' => 'ABCD12', 'confirmado' => true,
+        ])->assertCreated();
     }
 
     /** @return array{0: array<string, mixed>, 1: Carga, 2: Folio} */
