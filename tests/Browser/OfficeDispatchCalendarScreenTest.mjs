@@ -16,6 +16,9 @@ const board = (desde = today, hasta = plus(2)) => ({
     embarques: [
         { id: 'e1', codigo: 'EMA0000001', fecha: today, hora: '08:00', modalidad: 'maritimo', estado: 'confirmado', cliente: 'Cliente Norte', nave: 'MSC ANNA', pallets: 20, destinos: ['Shanghai'], bookings: [], carga: { id: 'c1', codigo: 'CAR-000001', estado: 'en_separacion' } },
         { id: 'e2', codigo: 'EMA0000002', fecha: today, hora: '23:30', modalidad: 'maritimo', estado: 'confirmado', cliente: 'Cliente Sur', nave: 'EVER FOND', pallets: 10, destinos: ['Busan'], bookings: [], carga: null },
+        { id: 'e3', codigo: 'EMA0000003', fecha: today, hora: '06:45', modalidad: 'maritimo', estado: 'confirmado', cliente: 'Cliente Este', nave: 'MSC ANNA', pallets: 5, destinos: ['Rotterdam'], paises: ['Países Bajos'], bookings: ['BK-77'], contenedor: 'MSCU1234567', patente: 'GHJK45', transportista: 'Transportes Sur',
+            carga: { id: 'c3', codigo: 'CAR-000003', estado: 'cerrada', pallets: 5, cargados: 5, anden: 'A2', ingreso_at: `${today}T06:10:00-03:00`, inicio_carguio: '06:20', termino_carguio: '07:05', salida_at: `${today}T07:15:00-03:00` } },
+        { id: 'e4', codigo: 'EMA0000004', fecha: plus(1), hora: '09:00', modalidad: 'maritimo', estado: 'confirmado', cliente: 'Cliente Norte', nave: 'NAVE SIN ITINERARIO', pallets: 18, destinos: ['Ningbo'], bookings: [], carga: null },
     ],
     cargas: [
         { id: 'c1', codigo: 'CAR-000001', embarque: 'EMA0000001', clientes: ['Cliente Norte'], estado: 'en_separacion', prioridad: 'normal', anden: 'A3', camion_en_anden: { patente: 'ABCD12', ingresada_at: new Date().toISOString() }, incidencias_abiertas: 0, salida_restringida_sag: false, lista_para_cerrar: false, separacion: { acopiados: 20, en_anden: 12, total: 20 }, carguio: { cargados: 8, total: 20, porcentaje: 40 } },
@@ -64,17 +67,29 @@ for (const width of [1920, 390]) test(`la pantalla de despacho muestra cargas, n
         assert.equal(await tab.locator('#officeContent').getAttribute('data-mode'), 'on', 'el perfil Pantalla entra en modo pantalla');
         assert.equal(await tab.locator('#officeSidebar').isVisible(), false);
         const rows = tab.locator('#dispatchScreenRows .dispatch-screen__row');
-        assert.equal(await rows.count(), 3);
+        assert.equal(await rows.count(), 5, '3 de hoy, la carga suelta y 1 de los próximos días');
         assert.match(await rows.nth(0).textContent(), /CAR-000009/, 'la carga suelta en curso va primero');
         assert.match(await rows.nth(1).textContent(), /Cargando/);
         assert.match(await rows.nth(1).textContent(), /8\/20/);
         assert.match(await rows.nth(1).textContent(), /A3/);
-        assert.equal(await tab.locator('#dispatchScreenPlanned').textContent(), '2');
+        const closed = await rows.nth(3).textContent();
+        assert.match(closed, /Despachada 07:15/);
+        assert.match(closed, /5\/5/);
+        assert.match(closed, /MSCU1234567/);
+        assert.match(closed, /Camión 06:10 · carga 06:20–07:05/);
+        assert.match(closed, /Rotterdam — Países Bajos/);
+        assert.match(await tab.locator('#dispatchScreenRows .dispatch-screen__group').textContent(), /Próximos días/);
+        assert.match(await rows.nth(4).textContent(), /NAVE SIN ITINERARIO/);
+        assert.equal(await tab.locator('#dispatchScreenPlanned').textContent(), '3');
         assert.equal(await tab.locator('#dispatchScreenLoading').textContent(), '1');
         const alerts = await tab.locator('#dispatchScreenAlerts').textContent();
         assert.match(alerts, /después del cierre de recepción de EVER FOND/);
         assert.match(alerts, /1 incidencia abierta/);
-        assert.match(await tab.locator('#dispatchScreenSailings').textContent(), /EVER FOND.*MSC ANNA/s);
+        const ours = await tab.locator('#dispatchScreenOurVessels').textContent();
+        assert.match(ours, /EVER FOND.*MSC ANNA.*NAVE SIN ITINERARIO/s, 'todas las naves que cargamos, también sin itinerario');
+        assert.match(ours, /1\/2/, 'MSC ANNA: 1 de 2 embarques despachados');
+        assert.match(await tab.locator('#dispatchScreenSailings').textContent(), /Sin otros zarpes publicados/);
+        assert.equal(await tab.locator('#dispatchScreenAlerts .dispatch-screen__calm').count(), 0);
         assert.match(await tab.locator('#dispatchScreenFresh').textContent(), /Actualizado hace/);
         assert.equal(await tab.locator('#dispatchScreenStale').isVisible(), false);
         assert.ok(calls.some((call) => call.startsWith('/api/despacho/tablero?desde=')));
@@ -112,7 +127,7 @@ test('Operación ahora agrega el calendario de despacho con zarpes y alertas', a
         assert.equal(await tab.locator('#operationTab-calendario').isVisible(), true);
         assert.equal(await tab.locator('#dispatchCalendarWeek .dispatch-calendar__day').count(), 7);
         const todayColumn = tab.locator('.dispatch-calendar__day[data-today="true"]');
-        assert.equal(await todayColumn.locator('.dispatch-calendar__shipment').count(), 2);
+        assert.equal(await todayColumn.locator('.dispatch-calendar__shipment').count(), 3);
         assert.match(await todayColumn.textContent(), /8\/20 cargados/);
         assert.match(await tab.locator('#dispatchCalendarAlerts').textContent(), /EMA0000002/);
         assert.equal(await tab.locator('[data-calendar-badge]').textContent(), '1');

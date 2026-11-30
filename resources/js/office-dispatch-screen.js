@@ -5,20 +5,22 @@
 import { createOperationalPoller } from './shared/operational-poller';
 import { palletCells } from './shared/folios-display.js';
 import {
-    addDays, buildDispatchBoard, freshness, localDate, paginate, screenAlerts, screenRows, shortDate, upcomingSailings,
+    addDays, buildDispatchBoard, freshness, localDate, ourVessels, paginate, screenAlerts, screenRows, shortDate, shortMoment, upcomingRows,
+    upcomingSailings, vesselKey,
 } from './shared/dispatch-board.js';
 
 const byId = (id) => document.getElementById(id);
 const keys = { token: 'estiba_wms_office_token', identity: 'estiba_wms_office_identity', mode: 'folios_pantalla_despacho' };
 const SCREEN_PROFILE = 'PANTALLA_DESPACHO';
-const ROWS_PER_PAGE = 8;
+const ROWS_PER_PAGE = 10;
+const OTHER_SAILINGS = 4;
 const PAGE_MS = 15_000;
 const VESSELS_MS = 5 * 60_000;
 const elements = {
     access: byId('officeAccess'), app: byId('officeApp'), login: byId('officeLoginForm'), loginError: byId('officeLoginError'),
     screen: byId('officeContent'), toggle: byId('dispatchScreenToggle'), date: byId('dispatchScreenDate'), clock: byId('dispatchScreenClock'),
     fresh: byId('dispatchScreenFresh'), stale: byId('dispatchScreenStale'), rows: byId('dispatchScreenRows'), page: byId('dispatchScreenPage'),
-    alerts: byId('dispatchScreenAlerts'), sailings: byId('dispatchScreenSailings'), vesselsNote: byId('dispatchScreenVesselsNote'),
+    alerts: byId('dispatchScreenAlerts'), sailings: byId('dispatchScreenSailings'), ourVessels: byId('dispatchScreenOurVessels'), vesselsNote: byId('dispatchScreenVesselsNote'),
     planned: byId('dispatchScreenPlanned'), loading: byId('dispatchScreenLoading'), ready: byId('dispatchScreenReady'),
     done: byId('dispatchScreenDone'), pallets: byId('dispatchScreenPallets'),
 };
@@ -135,7 +137,7 @@ async function refresh() {
     const today = localDate(new Date());
     try {
         const [{ payload }] = await Promise.all([
-            request(`/api/despacho/tablero?desde=${today}&hasta=${addDays(today, 2)}`),
+            request(`/api/despacho/tablero?desde=${today}&hasta=${addDays(today, 7)}`),
             loadVessels(today),
         ]);
         state.board = payload;
@@ -152,20 +154,40 @@ async function refresh() {
 }
 
 /* Dibujo */
+const STAGE_SHAPE = { cargando: '▶', lista: '●', preparando: '◆', sin_carga: '○', cerrada: '✓' };
+
+function cell(main, detail, { muted = false, className = '' } = {}) {
+    return `<span class="${className}"><strong${muted ? ' class="dispatch-screen__muted"' : ''}>${escapeHtml(main || '—')}</strong>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}</span>`;
+}
+
 function rowMarkup(row) {
+    if (row.grupo) return `<li class="dispatch-screen__group">${escapeHtml(row.grupo)}</li>`;
     const progress = row.avance;
-    const total = progress?.total || row.pallets || 0;
     const cells = progress?.total ? palletCells(progress.total, progress.loaded, Math.max(0, progress.staged - progress.loaded)) : '';
-    const real = row.camion?.ingresada_at ? new Date(row.camion.ingresada_at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
-    return `<li class="dispatch-screen__row" data-stage="${row.etapa.clave}"${row.alerta ? ` data-alert="${row.alerta}"` : ''}${row.sag ? ' data-sag="true"' : ''}>
-        <span class="dispatch-screen__time"><strong>${escapeHtml(row.hora || '—')}</strong>${real ? `<small>Camión ${escapeHtml(real)}</small>` : row.hora ? '<small>programado</small>' : '<small>en curso</small>'}</span>
-        <span class="dispatch-screen__who"><strong class="folios-code">${escapeHtml(row.embarque || row.carga || '—')}</strong><small>${escapeHtml(row.cliente || 'Sin cliente')}</small></span>
-        <span class="dispatch-screen__ship">${row.nave ? `<strong>${escapeHtml(row.nave)}</strong>` : '<strong class="dispatch-screen__muted">Sin nave</strong>'}
-            ${row.luz ? `<small data-tone="${row.luz.tono}"><b aria-hidden="true">${row.luz.forma}</b> ${escapeHtml(row.luz.etiqueta)}${row.zarpe ? ` · zarpe ${escapeHtml(shortDate(row.zarpe))}` : ''}</small>` : '<small>Stacking sin dato</small>'}</span>
-        <span class="dispatch-screen__dock"><strong>${escapeHtml(row.anden || '—')}</strong>${row.camion?.patente ? `<small>${escapeHtml(row.camion.patente)}</small>` : ''}</span>
-        <span class="dispatch-screen__load">${cells ? `<span class="folios-pallet-cells" aria-hidden="true">${cells}</span>` : ''}<strong>${progress?.total ? `${progress.loaded}/${progress.total}` : total ? `${total} programados` : '—'}</strong></span>
-        <span class="dispatch-screen__stage"><b aria-hidden="true">${{ cargando: '▶', lista: '●', preparando: '◆', sin_carga: '○', cerrada: '✓' }[row.etapa.clave]}</b>${escapeHtml(row.etapa.texto)}${row.sag ? '<small>SAG</small>' : row.incidencias ? `<small>${row.incidencias} incid.</small>` : ''}</span>
+    const upcoming = row.fecha !== state.board?.hoy;
+    const ship = row.luz
+        ? `<small data-tone="${row.luz.tono}"><b aria-hidden="true">${row.luz.forma}</b> ${escapeHtml([row.zarpe ? `zarpe ${shortDate(row.zarpe)}` : null,
+            row.cierre ? `recibe hasta ${shortMoment(row.cierre.hasta)}${row.cierre.estimada ? ' (est.)' : ''}` : row.luz.etiqueta].filter(Boolean).join(' · '))}</small>`
+        : `<small>${row.nave ? 'Sin itinerario publicado' : 'Nave por registrar'}</small>`;
+    return `<li class="dispatch-screen__row" data-stage="${row.etapa.clave}"${row.alerta ? ` data-alert="${row.alerta}"` : ''}${row.sag ? ' data-sag="true"' : ''}${upcoming ? ' data-upcoming="true"' : ''}>
+        ${cell(row.hora || '—', upcoming ? shortDate(row.fecha) : row.real || (row.hora ? 'programado' : 'en curso'), { className: 'dispatch-screen__time' })}
+        ${cell(row.embarque || row.carga, [row.cliente, row.embarque && row.carga ? row.carga : null].filter(Boolean).join(' · '), { className: 'dispatch-screen__who' })}
+        ${cell(row.destino || (row.embarque ? 'Sin destino' : '—'), row.booking ? `Booking ${row.booking}` : null, { muted: !row.destino, className: 'dispatch-screen__dest' })}
+        <span class="dispatch-screen__ship"><strong${row.nave ? '' : ' class="dispatch-screen__muted"'}>${escapeHtml(row.nave || 'Sin nave')}</strong>${ship}</span>
+        ${cell(row.contenedor || row.patente || '—', [row.contenedor ? row.patente : null, row.transportista].filter(Boolean).join(' · ') || null, { muted: !row.contenedor && !row.patente, className: 'dispatch-screen__truck' })}
+        <span class="dispatch-screen__dock"><strong>${escapeHtml(row.anden || '—')}</strong></span>
+        <span class="dispatch-screen__load">${cells ? `<span class="folios-pallet-cells" aria-hidden="true">${cells}</span>` : ''}<strong>${progress?.total ? `${progress.loaded}/${progress.total}` : row.pallets ? `${row.pallets} pallets` : '—'}</strong></span>
+        <span class="dispatch-screen__stage"><b aria-hidden="true">${STAGE_SHAPE[row.etapa.clave]}</b>${escapeHtml(row.etapa.texto)}${row.sag ? '<small>Salida SAG retenida</small>' : row.incidencias ? `<small>${row.incidencias} incidencia${row.incidencias === 1 ? '' : 's'}</small>` : ''}</span>
     </li>`;
+}
+
+function vesselMarkup(vessel) {
+    const detail = [vessel.puerto, vessel.zarpe ? `zarpe ${shortDate(vessel.zarpe)}` : null, vessel.cierre ? `recibe hasta ${shortMoment(vessel.cierre.hasta)}` : null].filter(Boolean).join(' · ');
+    return `<li data-tone="${vessel.luz.tono}" data-ours="true">
+        <b aria-hidden="true">${vessel.luz.forma}</b>
+        <span><strong>${escapeHtml(vessel.nave)}${vessel.viaje ? ` <small class="dispatch-screen__voyage">${escapeHtml(vessel.viaje)}</small>` : ''}</strong><small>${escapeHtml(detail || 'Sin itinerario publicado: pedir a la naviera')}</small>
+            <small>${escapeHtml(vessel.clientes.join(', '))}</small></span>
+        <span class="dispatch-screen__sailing-state"><strong>${vessel.despachados}/${vessel.embarques}</strong><small>despachados</small>${vessel.pallets ? `<small>${vessel.pallets} pallets</small>` : ''}</span></li>`;
 }
 
 function renderRows() {
@@ -199,23 +221,31 @@ function render() {
     const total = rows.reduce((sum, row) => sum + (row.avance?.total || 0), 0);
     elements.pallets.textContent = total ? `${loaded}/${total}` : '0';
 
+    // Si sobra espacio, se muestran los embarques de los próximos días; si no caben, rotan.
+    const upcoming = upcomingRows(result);
+    const items = upcoming.length ? [...rows, { grupo: 'Próximos días' }, ...upcoming] : rows;
     const previous = state.pages.length;
-    state.pages = paginate(rows, ROWS_PER_PAGE);
+    state.pages = paginate(items, ROWS_PER_PAGE);
     if (state.page >= state.pages.length || previous !== state.pages.length) state.page = Math.min(state.page, state.pages.length - 1);
     renderRows();
 
     const alerts = screenAlerts(result);
     elements.alerts.innerHTML = alerts.length
         ? alerts.map((alert) => `<li data-level="${alert.nivel}"><b aria-hidden="true">${alert.nivel === 'critico' ? '■' : '▲'}</b><span><strong>${escapeHtml(alert.embarque || '')}</strong> ${escapeHtml(alert.cliente || '')}<br>${escapeHtml(alert.texto)}</span></li>`).join('')
-        : '<li class="dispatch-screen__calm">Sin alertas para hoy ni los próximos dos días.</li>';
+        : '<li class="dispatch-screen__calm">Sin alertas para hoy ni para los próximos dos días.</li>';
 
-    const sailings = upcomingSailings(state.vessels, result.embarques, result.hoy, 7);
-    elements.sailings.innerHTML = sailings.length
-        ? sailings.map((vessel) => `<li data-tone="${vessel.luz.tono}"${vessel.embarques ? ' data-ours="true"' : ''}>
+    const ours = ourVessels(result);
+    elements.ourVessels.innerHTML = ours.length
+        ? ours.map(vesselMarkup).join('')
+        : '<li class="dispatch-screen__calm">Ningún embarque de hoy en adelante tiene nave registrada.</li>';
+    const ourKeys = new Set(ours.map((vessel) => vesselKey(vessel.nave)));
+    const others = upcomingSailings(state.vessels, result.embarques, result.hoy, 30).filter((vessel) => !ourKeys.has(vesselKey(vessel.nave))).slice(0, OTHER_SAILINGS);
+    elements.sailings.innerHTML = others.length
+        ? others.map((vessel) => `<li data-tone="${vessel.luz.tono}">
             <b aria-hidden="true">${vessel.luz.forma}</b>
             <span><strong>${escapeHtml(vessel.nave)}</strong><small>${escapeHtml(vessel.puerto_salida_nombre || vessel.puerto_salida || '')} · zarpe ${escapeHtml(shortDate(vessel.zarpe))}</small></span>
-            <span class="dispatch-screen__sailing-state">${escapeHtml(vessel.luz.etiqueta)}${vessel.embarques ? `<small>${vessel.embarques} nuestro${vessel.embarques === 1 ? '' : 's'}</small>` : ''}</span></li>`).join('')
-        : '<li class="dispatch-screen__calm">Sin zarpes publicados en la base de itinerarios.</li>';
+            <span class="dispatch-screen__sailing-state">${escapeHtml(vessel.luz.etiqueta)}</span></li>`).join('')
+        : '<li class="dispatch-screen__calm">Sin otros zarpes publicados.</li>';
     elements.vesselsNote.textContent = state.vesselsError ? `Naves no disponibles: ${state.vesselsError}` : '';
     renderFreshness();
 }

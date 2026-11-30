@@ -14,7 +14,7 @@ const elements = {
     closeDialog: byId('closeShipmentDialog'), dismiss: byId('dismissShipment'), addInstruction: byId('addInstruction'),
     instructionList: byId('instructionList'), instructionTemplate: byId('instructionTemplate'),
     overbook: byId('overbookAuthorization'), overbookReason: byId('overbookReason'),
-    loadConfirmation: byId('loadConfirmation'), save: byId('saveShipment'), confirm: byId('confirmShipment'),
+    loadConfirmation: byId('loadConfirmation'), save: byId('saveShipment'), confirm: byId('confirmShipment'), complete: byId('completeShipment'),
     cancel: byId('cancelShipment'), loading: byId('officeLoading'), loadingText: byId('officeLoadingText'),
     toasts: byId('officeToasts'), requests: byId('clientRequests'), requestList: byId('clientRequestList'),
 };
@@ -436,6 +436,13 @@ async function openExisting(id, focusConfirmation = false) {
         const tentative = editable && shipment.estado === 'tentativo';
         elements.confirm.classList.toggle('is-hidden', !tentative); elements.loadConfirmation.classList.toggle('is-hidden', !tentative);
         if (!editable) [...elements.form.elements].forEach((field) => { if (!['id', 'version_esperada'].includes(field.name)) field.disabled = true; });
+        // Cerrar y completar siguen disponibles aunque el resto quede de solo lectura.
+        byId('dismissShipment').disabled = false; elements.complete.disabled = false;
+        // Con la carga iniciada o cerrada, el embarque es de solo lectura, pero se pueden completar los datos que faltan.
+        state.completing = false;
+        elements.form.querySelectorAll('[data-completing]').forEach((field) => { delete field.dataset.completing; });
+        elements.complete.textContent = 'Completar datos faltantes';
+        elements.complete.classList.toggle('is-hidden', !(state.permissions.gestionar && !editable && shipment.estado !== 'cancelado'));
         elements.dialog.showModal();
         loadVessels();
         if (focusConfirmation) { elements.loadConfirmation.open = true; elements.loadConfirmation.scrollIntoView({ block: 'center' }); }
@@ -539,6 +546,59 @@ elements.grid.addEventListener('change', async (event) => {
     if (action === 'confirm') await openExisting(shipment.id, true);
     if (action === 'cancel') { await openExisting(shipment.id); elements.cancel.click(); }
     if (action === 'load' && shipment.carga?.id) window.location.href = `/oficina/frigorifico/despacho/cargas?carga=${encodeURIComponent(shipment.carga.id)}`;
+});
+
+const COMPLETABLE_FIELDS = ['nave_vuelo', 'transportista', 'puerto_embarque_id', 'contenedor', 'sello', 'patente_camion', 'patente_trasera', 'documentos'];
+const COMPLETABLE_INSTRUCTION_FIELDS = ['recibidor', 'puerto_destino_id', 'booking', 'sps', 'dus', 'planilla_sag', 'sello_sag'];
+
+/** Habilita solo los campos vacíos de transporte y documentos; lo ya registrado sigue bloqueado. */
+function enableMissingFields() {
+    const opened = [];
+    const open = (field) => {
+        if (!field || field.value !== '' || (field.tagName === 'SELECT' && field.options.length < 2)) return;
+        field.disabled = false; field.dataset.completing = 'true'; opened.push(field);
+    };
+    COMPLETABLE_FIELDS.forEach((name) => open(elements.form.elements[name]));
+    opened.forEach((field) => { const details = field.closest('details'); if (details) details.open = true; });
+    elements.instructionList.querySelectorAll('.instruction-card').forEach((card) => {
+        COMPLETABLE_INSTRUCTION_FIELDS.forEach((name) => open(card.querySelector(`[data-field="${name}"]`)));
+    });
+    return opened;
+}
+
+function missingDataPayload() {
+    const form = elements.form.elements;
+    const payload = { version_esperada: Number(form.version_esperada.value) };
+    COMPLETABLE_FIELDS.forEach((name) => { if (form[name].dataset.completing && form[name].value.trim() !== '') payload[name] = form[name].value.trim(); });
+    const instructions = [...elements.instructionList.querySelectorAll('.instruction-card')].map((card) => {
+        const row = { id: card.dataset.instructivoId };
+        card.querySelectorAll('[data-completing]').forEach((field) => { if (field.value.trim() !== '') row[field.dataset.field] = field.value.trim(); });
+        return row;
+    }).filter((row) => row.id && Object.keys(row).length > 1);
+    if (instructions.length) payload.instructivos = instructions;
+    return payload;
+}
+
+elements.complete.addEventListener('click', async () => {
+    elements.formError.textContent = '';
+    if (!state.completing) {
+        const opened = enableMissingFields();
+        if (!opened.length) { toast('Este embarque ya tiene completos el transporte y los documentos.'); return; }
+        state.completing = true;
+        elements.complete.textContent = 'Guardar datos faltantes';
+        elements.dialogHelp.textContent = `${elements.dialogHelp.textContent.replace(' · Solo lectura', '')} · Completa solo los campos vacíos`;
+        opened[0].focus();
+        return;
+    }
+    const payload = missingDataPayload();
+    if (Object.keys(payload).length === 1) { elements.formError.textContent = 'Escribe al menos un dato faltante antes de guardar.'; return; }
+    setBusy(true, 'Guardando datos faltantes…');
+    try {
+        const response = await api(`/api/embarques/${elements.form.elements.id.value}/completar`, { method: 'POST', body: JSON.stringify(payload) });
+        elements.dialog.close(); await loadCalendar({ preserveScroll: true });
+        toast(`${response.data.codigo}: datos faltantes guardados.`);
+    } catch (error) { elements.formError.textContent = error.message; toast(error.message, true); }
+    finally { setBusy(false); }
 });
 
 elements.confirm.addEventListener('click', async () => {

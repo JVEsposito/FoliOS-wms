@@ -125,6 +125,7 @@
                     <button class="secondary-button" id="dismissShipment" type="button">Cerrar</button>
                     <button class="primary-button" id="saveShipment" type="submit">Guardar solicitud</button>
                     <button class="primary-button is-hidden" id="confirmShipment" type="button">Confirmar y crear orden CAR</button>
+                    <button class="primary-button is-hidden" id="completeShipment" type="button">Completar datos faltantes</button>
                 </footer>
             </form>
         </dialog>

@@ -12,6 +12,7 @@ use App\Models\CargaFolio;
 use App\Models\Cliente;
 use App\Models\Embarque;
 use App\Models\EventoEmbarque;
+use App\Models\InstructivoEmbarque;
 use App\Models\Pais;
 use App\Models\Puerto;
 use App\Models\SolicitudCargaCliente;
@@ -24,7 +25,9 @@ use App\Services\Temporadas\ServicioTemporadaActiva;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ServicioCalendarioEmbarques
 {
@@ -541,6 +544,85 @@ class ServicioCalendarioEmbarques
             'sobrecupo_motivo' => $datos['motivo_sobrecupo'],
             'sobrecupo_autorizado_at' => now(),
         ];
+    }
+
+    /**
+     * Completa datos de transporte y documentos que faltan en un embarque, aunque su carga ya
+     * haya iniciado o cerrado. Solo llena lo vacío: un dato ya registrado no se reemplaza desde
+     * el calendario (si viene igual, se ignora; si viene distinto, se rechaza).
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    public function completar(Embarque $embarque, array $datos, User $usuario, int $versionEsperada): Embarque
+    {
+        return DB::transaction(function () use ($embarque, $datos, $usuario, $versionEsperada): Embarque {
+            $embarque = Embarque::query()->lockForUpdate()->findOrFail($embarque->id);
+            $this->asegurarVersion($embarque, $versionEsperada);
+            if ($embarque->estado === EstadoEmbarque::Cancelado) {
+                throw new DomainException('Un embarque cancelado no se completa.');
+            }
+            $etiquetas = [
+                'nave_vuelo' => 'Nave / vuelo', 'transportista' => 'Naviera / transportista', 'puerto_embarque_id' => 'Puerto de embarque',
+                'contenedor' => 'Contenedor', 'sello' => 'Sello', 'patente_camion' => 'Patente camión', 'patente_trasera' => 'Patente trasera',
+                'documentos' => 'Documentos', 'recibidor' => 'Recibidor', 'puerto_destino_id' => 'Puerto destino', 'booking' => 'Booking',
+                'sps' => 'SPS', 'dus' => 'DUS', 'planilla_sag' => 'Planilla SAG', 'sello_sag' => 'Sello SAG',
+            ];
+            $cambios = [];
+            $llenar = function (Model $registro, string $campo, mixed $valor, string $donde) use (&$cambios, $etiquetas): void {
+                if ($valor === null) {
+                    return;
+                }
+                $actual = $registro->getAttribute($campo);
+                if ($actual === null || trim((string) $actual) === '') {
+                    $registro->setAttribute($campo, $valor);
+                    $cambios[] = $etiquetas[$campo].$donde;
+
+                    return;
+                }
+                if (mb_strtoupper(trim((string) $actual)) !== mb_strtoupper(trim((string) $valor))) {
+                    throw new DomainException(sprintf(
+                        '%s%s ya está registrado como «%s». El calendario solo completa datos faltantes; corrígelo desde Cargas.',
+                        $etiquetas[$campo], $donde, $actual,
+                    ));
+                }
+            };
+
+            foreach (['nave_vuelo', 'transportista', 'contenedor', 'sello', 'patente_camion', 'patente_trasera', 'documentos'] as $campo) {
+                $llenar($embarque, $campo, $datos[$campo] ?? null, '');
+            }
+            if (($datos['puerto_embarque_id'] ?? null) !== null && $embarque->puerto_embarque_id === null) {
+                $puerto = Puerto::query()->findOrFail($datos['puerto_embarque_id']);
+                $embarque->puerto_embarque_id = $puerto->id;
+                $embarque->puerto_embarque = $puerto->nombre;
+                $cambios[] = $etiquetas['puerto_embarque_id'];
+            } elseif (($datos['puerto_embarque_id'] ?? null) !== null && $embarque->puerto_embarque_id !== $datos['puerto_embarque_id']) {
+                throw new DomainException('El puerto de embarque ya está registrado. El calendario solo completa datos faltantes; corrígelo desde Cargas.');
+            }
+
+            $instructivos = InstructivoEmbarque::query()->where('embarque_id', $embarque->id)->lockForUpdate()->get()->keyBy('id');
+            foreach ($datos['instructivos'] ?? [] as $fila) {
+                $instructivo = $instructivos->get($fila['id']) ?? throw new DomainException('Uno de los instructivos no pertenece a este embarque. Actualiza el calendario.');
+                $donde = ' del instructivo '.($instructivo->numero_externo ?: $instructivo->orden);
+                foreach (['recibidor', 'booking', 'sps', 'dus', 'planilla_sag', 'sello_sag', 'puerto_destino_id'] as $campo) {
+                    $llenar($instructivo, $campo, $fila[$campo] ?? null, $donde);
+                }
+                if ($instructivo->isDirty('puerto_destino_id') && $instructivo->destino_ciudad === null) {
+                    $instructivo->destino_ciudad = Puerto::query()->whereKey($instructivo->puerto_destino_id)->value('nombre');
+                }
+                $instructivo->save();
+            }
+
+            if ($cambios === []) {
+                throw new DomainException('No hay datos nuevos para completar: todo lo enviado ya estaba registrado.');
+            }
+            $embarque->forceFill([
+                'version' => $embarque->version + 1,
+                'actualizado_por_user_id' => $usuario->id,
+            ])->save();
+            Log::info('Embarque completado desde el calendario', ['embarque' => $embarque->codigo, 'usuario' => $usuario->id, 'campos' => $cambios]);
+
+            return $embarque->fresh();
+        });
     }
 
     private function asegurarVersion(Embarque $embarque, int $versionEsperada): void

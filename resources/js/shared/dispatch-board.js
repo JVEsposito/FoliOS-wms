@@ -145,19 +145,35 @@ export function receptionLight(reception) {
     return { tono: 'neutro', forma: '○', etiqueta: 'Stacking por confirmar' };
 }
 
-export function loadProgress(load) {
-    if (!load) return null;
+export function loadProgress(load, shipment = null) {
+    if (!load) {
+        // Cargas ya cerradas: el resumen de despacho no las trae, pero el embarque sabe cuántos pallets salieron.
+        const total = Number(shipment?.carga?.pallets ?? 0);
+        if (!total) return null;
+        const loaded = Number(shipment.carga.cargados ?? 0);
+        return { total, loaded, staged: loaded, percent: Math.floor((loaded / total) * 100) };
+    }
     const total = Number(load.carguio?.total ?? load.separacion?.total ?? 0);
     const loaded = Number(load.carguio?.cargados ?? 0);
     const staged = Number(load.separacion?.en_anden ?? 0);
     return { total, loaded, staged, percent: total ? Math.floor((loaded / total) * 100) : 0 };
 }
 
+/** «14:32» en hora local, o null. */
+export function clockTime(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** Estado del despacho de un embarque en palabras que se leen de lejos. */
 export function dispatchStage(shipment, load) {
     const state = load?.estado ?? shipment.carga?.estado ?? null;
     if (!state) return { clave: 'sin_carga', texto: 'Sin carga publicada' };
-    if (CLOSED_LOADS.has(state)) return { clave: 'cerrada', texto: 'Despachada' };
+    if (CLOSED_LOADS.has(state)) {
+        const exit = clockTime(shipment.carga?.salida_at ?? shipment.carga?.cerrada_at);
+        return { clave: 'cerrada', texto: exit ? `Despachada ${exit}` : 'Despachada' };
+    }
     if (load?.camion_en_anden || Number(load?.carguio?.cargados) > 0) return { clave: 'cargando', texto: 'Cargando' };
     if (state === 'despachada' || state === 'separacion_completa' || state === 'separada') return { clave: 'lista', texto: 'Lista en andén' };
     if (state === 'borrador') return { clave: 'sin_carga', texto: 'Carga en borrador' };
@@ -180,7 +196,7 @@ export function buildDispatchBoard(board, vessels = [], now = new Date()) {
             ...shipment,
             momento: shipmentMoment(shipment),
             cargaActiva: load,
-            avance: loadProgress(load),
+            avance: loadProgress(load, shipment),
             etapa: dispatchStage(shipment, load),
             naveItinerario: vessel,
             alertas: shipmentAlerts(shipment, vessel, nowMoment, load),
@@ -192,7 +208,7 @@ export function buildDispatchBoard(board, vessels = [], now = new Date()) {
         return days.get(iso);
     };
     for (let iso = board?.desde; iso && iso <= board.hasta; iso = addDays(iso, 1)) day(iso);
-    shipments.forEach((shipment) => day(shipment.fecha).embarques.push(shipment));
+    shipments.forEach((shipment) => (days.size === 0 || days.has(shipment.fecha)) && day(shipment.fecha).embarques.push(shipment));
     (vessels || []).filter((vessel) => days.has(vessel.zarpe)).forEach((vessel) => {
         const linked = shipments.filter((shipment) => shipment.naveItinerario === vessel);
         days.get(vessel.zarpe).naves.push({ ...vessel, embarques: linked.map((shipment) => shipment.codigo), luz: receptionLight(vessel.recepcion) });
@@ -235,37 +251,64 @@ export function paginate(items, size) {
 
 const STAGE_ORDER = { cargando: 0, lista: 1, preparando: 2, sin_carga: 3, cerrada: 4 };
 
-/**
- * Filas de la pantalla: embarques de hoy y cargas activas sin embarque de hoy (por ejemplo,
- * la de ayer que sigue cargando). Las despachadas quedan al final; el resto, por hora.
- */
-export function screenRows(result) {
-    const today = result.hoy;
-    const fromShipments = result.embarques.filter((shipment) => shipment.fecha === today).map((shipment) => ({
+function shipmentRow(shipment) {
+    const load = shipment.cargaActiva;
+    const info = shipment.carga || {};
+    const entry = clockTime(load?.camion_en_anden?.ingresada_at ?? info.ingreso_at);
+    const start = info.inicio_carguio || null;
+    const end = info.termino_carguio || null;
+    return {
         clave: shipment.id,
+        fecha: shipment.fecha,
         hora: shipment.hora || null,
+        real: [entry ? `Camión ${entry}` : null, start ? `carga ${start}${end ? `–${end}` : ''}` : null].filter(Boolean).join(' · ') || null,
         embarque: shipment.codigo,
-        carga: shipment.cargaActiva?.codigo ?? shipment.carga?.codigo ?? null,
+        carga: load?.codigo ?? info.codigo ?? null,
         cliente: shipment.cliente,
+        destino: [(shipment.destinos || []).join(' · '), shipment.paises?.length ? shipment.paises.join(', ') : null].filter(Boolean).join(' — ') || null,
+        booking: shipment.bookings?.join(', ') || null,
         nave: shipment.nave,
         zarpe: shipment.naveItinerario?.zarpe ?? null,
+        cierre: lastWindow(shipment.naveItinerario),
         luz: shipment.naveItinerario ? receptionLight(shipment.naveItinerario.recepcion) : null,
-        anden: shipment.cargaActiva?.anden ?? null,
-        camion: shipment.cargaActiva?.camion_en_anden ?? null,
+        contenedor: shipment.contenedor || null,
+        patente: load?.camion_en_anden?.patente ?? shipment.patente ?? null,
+        transportista: shipment.transportista || null,
+        anden: load?.anden ?? info.anden ?? null,
+        camion: load?.camion_en_anden ?? null,
         avance: shipment.avance,
         pallets: shipment.pallets,
         etapa: shipment.etapa,
         alerta: shipment.alertas.find((alert) => alert.nivel !== 'info')?.nivel ?? null,
-        incidencias: Number(shipment.cargaActiva?.incidencias_abiertas || 0),
-        sag: shipment.cargaActiva?.salida_restringida_sag === true,
-    }));
+        incidencias: Number(load?.incidencias_abiertas || 0),
+        sag: load?.salida_restringida_sag === true,
+    };
+}
+
+/** Cierre de la última ventana de recepción de la nave: hasta cuándo se puede entregar. */
+function lastWindow(vessel) {
+    const last = [...(vessel?.ventanas || [])].filter((window) => window.hasta).sort((a, b) => a.hasta.localeCompare(b.hasta)).at(-1);
+    return last ? { hasta: last.hasta, estimada: Boolean(last.estimada) } : null;
+}
+
+/**
+ * Filas de la pantalla: embarques de hoy y cargas activas sin embarque de hoy (por ejemplo,
+ * la de ayer que sigue cargando). Las despachadas quedan al final; el resto, por hora.
+ * Aparte, los embarques de los próximos días para llenar el espacio que sobre.
+ */
+export function screenRows(result) {
+    const today = result.hoy;
+    const fromShipments = result.embarques.filter((shipment) => shipment.fecha === today).map(shipmentRow);
     const loose = result.sueltas.filter((load) => !CLOSED_LOADS.has(load.estado)).map((load) => ({
         clave: load.id,
+        fecha: today,
         hora: null,
+        real: load.camion_en_anden?.ingresada_at ? `Camión ${clockTime(load.camion_en_anden.ingresada_at)}` : null,
         embarque: load.embarque,
         carga: load.codigo,
         cliente: (load.clientes || []).join(', ') || null,
-        nave: null, zarpe: null, luz: null,
+        destino: null, booking: null, nave: null, zarpe: null, cierre: null, luz: null, contenedor: null, transportista: null,
+        patente: load.camion_en_anden?.patente ?? null,
         anden: load.anden,
         camion: load.camion_en_anden,
         avance: loadProgress(load),
@@ -278,6 +321,44 @@ export function screenRows(result) {
     return [...loose, ...fromShipments].sort((a, b) => (a.etapa.clave === 'cerrada') - (b.etapa.clave === 'cerrada')
         || (a.hora ?? '').localeCompare(b.hora ?? '')
         || STAGE_ORDER[a.etapa.clave] - STAGE_ORDER[b.etapa.clave]);
+}
+
+/** Embarques de los próximos días, en orden de fecha y hora. */
+export function upcomingRows(result, days = 3) {
+    const until = addDays(result.hoy, days);
+    return result.embarques.filter((shipment) => shipment.fecha > result.hoy && shipment.fecha <= until)
+        .sort((a, b) => a.momento.localeCompare(b.momento)).map(shipmentRow);
+}
+
+/**
+ * Naves de nuestros embarques desde hoy: estén o no en los itinerarios, con cuántos
+ * embarques y pallets van en cada una y hasta cuándo recibe el puerto.
+ */
+export function ourVessels(result) {
+    const groups = new Map();
+    for (const shipment of result.embarques.filter((item) => item.fecha >= result.hoy && item.nave)) {
+        const key = vesselKey(shipment.nave);
+        if (!groups.has(key)) groups.set(key, { nave: shipment.nave, embarques: [], itinerario: null });
+        const group = groups.get(key);
+        group.embarques.push(shipment);
+        group.itinerario ??= shipment.naveItinerario;
+    }
+    return [...groups.values()].map((group) => {
+        const done = group.embarques.filter((shipment) => shipment.etapa.clave === 'cerrada').length;
+        return {
+            nave: group.itinerario?.nave ?? group.nave,
+            viaje: group.itinerario?.viaje ?? null,
+            puerto: group.itinerario?.puerto_salida_nombre ?? group.embarques[0].puerto ?? null,
+            zarpe: group.itinerario?.zarpe ?? null,
+            cierre: lastWindow(group.itinerario),
+            luz: group.itinerario ? receptionLight(group.itinerario.recepcion) : { tono: 'neutro', forma: '○', etiqueta: 'Sin itinerario' },
+            embarques: group.embarques.length,
+            despachados: done,
+            primera: group.embarques.map((shipment) => shipment.fecha).sort()[0],
+            pallets: group.embarques.reduce((sum, shipment) => sum + (shipment.avance?.total || shipment.pallets || 0), 0),
+            clientes: [...new Set(group.embarques.map((shipment) => shipment.cliente).filter(Boolean))],
+        };
+    }).sort((a, b) => (a.zarpe ?? '9999').localeCompare(b.zarpe ?? '9999') || a.primera.localeCompare(b.primera));
 }
 
 /** Lo que la pantalla pide mirar: alertas de embarques hasta pasado mañana y bloqueos de carga. */

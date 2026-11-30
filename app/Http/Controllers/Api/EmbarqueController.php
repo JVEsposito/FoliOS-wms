@@ -7,6 +7,7 @@ use App\Enums\EstadoCamara;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ActualizarEmbarqueRequest;
 use App\Http\Requests\CancelarEmbarqueRequest;
+use App\Http\Requests\CompletarEmbarqueRequest;
 use App\Http\Requests\ConfirmarEmbarqueRequest;
 use App\Http\Requests\GuardarEmbarqueRequest;
 use App\Models\Anden;
@@ -140,6 +141,17 @@ class EmbarqueController extends Controller
         );
 
         return response()->json(['data' => $this->embarque($actualizado)]);
+    }
+
+    /** Completa transporte y documentos faltantes, también con la carga iniciada o cerrada. */
+    public function completar(
+        CompletarEmbarqueRequest $request,
+        Embarque $embarque,
+        ServicioCalendarioEmbarques $servicio,
+    ): JsonResponse {
+        $completado = $servicio->completar($embarque, $request->validated(), $request->user(), $request->integer('version_esperada'));
+
+        return response()->json(['data' => $this->embarque($completado)]);
     }
 
     public function confirmar(
