@@ -29,6 +29,7 @@ Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
         Route::get('/itinerarios/salidas', [Itinerarios::class, 'salidas']);
         Route::get('/itinerarios/cobertura', [Itinerarios::class, 'cobertura']);
         Route::get('/itinerarios/naves', [Itinerarios::class, 'naves']);
+        Route::get('/itinerarios/servicios', [Itinerarios::class, 'servicios']);
         Route::get('/itinerarios/fuentes', [Itinerarios::class, 'fuentes']);
         Route::get('/itinerarios/fuentes/{fuente}', [Itinerarios::class, 'fuente'])->whereUuid('fuente');
         Route::get('/itinerarios/fuentes/{fuente}/archivo', [Itinerarios::class, 'archivo'])->whereUuid('fuente')->middleware('throttle:comex-archivos');

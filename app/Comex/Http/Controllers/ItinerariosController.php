@@ -5,6 +5,7 @@ namespace App\Comex\Http\Controllers;
 use App\Comex\Itinerarios\BaseItinerarios;
 use App\Comex\Itinerarios\FuentesItinerario;
 use App\Comex\Itinerarios\NormalizadorItinerario;
+use App\Comex\Itinerarios\ServiciosItinerario;
 use App\Comex\Models\ItinerarioFuente;
 use App\Http\Controllers\Controller;
 use Carbon\CarbonImmutable;
@@ -51,6 +52,18 @@ final class ItinerariosController extends Controller
     public function cobertura(BaseItinerarios $base): JsonResponse
     {
         return response()->json(['data' => $base->cobertura(CarbonImmutable::now('America/Santiago'))]);
+    }
+
+    /** Puntualidad y frescura por servicio, y naves de los embarques de la planta cruzadas con las fuentes. */
+    public function servicios(ServiciosItinerario $servicios): JsonResponse
+    {
+        $ahora = CarbonImmutable::now('America/Santiago');
+
+        return response()->json(['data' => [
+            'consultado_at' => $ahora->toIso8601String(),
+            'servicios' => $servicios->servicios($ahora),
+            'planta' => $servicios->planta($ahora->subDays(7)->toDateString(), $ahora->addDays(45)->toDateString()),
+        ]]);
     }
 
     public function fuentes(Request $request, FuentesItinerario $fuentes): JsonResponse

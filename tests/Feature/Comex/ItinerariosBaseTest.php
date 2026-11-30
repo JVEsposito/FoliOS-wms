@@ -244,6 +244,53 @@ class ItinerariosBaseTest extends TestCase
         $this->assertContains('YM SUCCESS', $naves);
     }
 
+    public function test_servicios_miden_puntualidad_y_frescura_y_la_planta_revela_naves_sin_itinerario(): void
+    {
+        $this->publicarTemporada();
+        $nueva = $this->fixture('operador-uno-itinerario');
+        $nueva['publicado_el'] = '2026-11-28';
+        foreach ($nueva['salidas'] as &$salida) {
+            if ($salida['nave'] === 'YM SUCCESS') {
+                $salida['zarpe'] = '2026-12-05';
+            }
+            if ($salida['nave'] === 'EVER LUCENT') {
+                $salida['zarpe'] = '2027-01-06';
+            }
+        }
+        unset($salida);
+        $this->publicar($this->subir('operador-uno-28-11.pdf', $nueva));
+
+        $cliente = $this->clienteOperacion('Exportadora Planta');
+        $this->embarque($cliente, '2026-12-03', atributos: ['nave_vuelo' => 'Ym Success']);
+        $this->embarque($cliente, '2026-12-04', atributos: ['nave_vuelo' => 'YM SUCCESS']);
+        $this->embarque($cliente, '2026-12-06', atributos: ['nave_vuelo' => 'NAVE FANTASMA']);
+        $this->embarque($cliente, '2026-12-06', 'aereo', atributos: ['nave_vuelo' => 'LA 600']);
+
+        $datos = $this->getJson(self::BASE.'/servicios')->assertOk()->json('data');
+        $this->assertNotEmpty($datos['servicios']);
+        foreach ($datos['servicios'] as $servicio) {
+            $this->assertContains($servicio['estado_datos'], ['sin_datos', 'por_vencer', 'antigua', 'al_dia']);
+            $this->assertNotSame('', $servicio['estado_datos_texto']);
+        }
+        $this->assertSame(['NAVE FANTASMA'], array_column($datos['planta']['sin_itinerario'], 'nave'), 'El embarque aéreo no cuenta como nave.');
+        $ym = collect($datos['planta']['confirmadas'])->firstWhere('nave', 'YM SUCCESS');
+        $this->assertSame(2, $ym['embarques']);
+        $vista = collect($this->getJson(self::BASE.'/naves?'.http_build_query(['desde' => '2026-12-01', 'hasta' => '2026-12-10', 'buscar' => 'ym success']))->json('data'))->first();
+        $this->assertSame($vista['zarpe'], $ym['zarpe'], 'La planta usa la misma vista fusionada que la base.');
+
+        // Pasados los zarpes, la salida publicada dos veces queda medida: se corrió un día.
+        $this->travelTo(CarbonImmutable::parse('2026-12-20 10:00', 'America/Santiago'));
+        $servicios = collect($this->getJson(self::BASE.'/servicios')->assertOk()->json('data.servicios'));
+        $medido = $servicios->first(fn (array $s): bool => collect($s['puntualidad']['ultimos_cambios'])->contains('nave', 'YM SUCCESS'));
+        $this->assertNotNull($medido, 'El cambio de zarpe del YM SUCCESS se mide en su servicio.');
+        $cambio = collect($medido['puntualidad']['ultimos_cambios'])->firstWhere('nave', 'YM SUCCESS');
+        $this->assertSame(['2026-12-04', '2026-12-05', 1], [$cambio['zarpe_anunciado'], $cambio['zarpe_final'], $cambio['atraso']]);
+        $this->assertGreaterThanOrEqual(1, $medido['puntualidad']['a_tiempo'], 'Un día de diferencia está dentro de la tolerancia.');
+        $this->assertTrue($servicios->contains(fn (array $s): bool => in_array($s['estado_datos'], ['por_vencer', 'sin_datos', 'antigua'], true)));
+
+        $this->actingAs($this->conPerfil(RolUsuario::Consulta, ['frigorifico.cargas']))->getJson(self::BASE.'/servicios')->assertForbidden();
+    }
+
     public function test_sin_lectura_se_ingresa_a_mano_el_mismo_pdf_no_se_duplica_y_consulta_no_gestiona(): void
     {
         config(['asistente.anthropic.api_key' => null]);
