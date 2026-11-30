@@ -15,8 +15,7 @@ class CerrarRecepcionTunelObserver
     public function updated(TareaMovimiento $tarea): void
     {
         $completada = $tarea->wasChanged('estado') && $tarea->estado === EstadoTareaMovimiento::Completada;
-        // Un retiro de REPA cumplido fuera del planificador (el camarero ubicó el pallet) o superado por otra REPA
-        // (el pallet volvió a repaletizarse antes de salir) también resuelve su objetivo.
+        // Una recepción resuelta fuera de la tarea guiada también cuenta para cerrar el plan.
         $cumplidaFuera = $tarea->wasChanged('contexto') && $this->cumplidaFueraPlanificador($tarea);
         if (! $completada && ! $cumplidaFuera) {
             return;

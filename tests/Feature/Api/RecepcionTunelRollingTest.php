@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Enums\EstadoCarga;
 use App\Enums\EstadoFolioProcesoPrefrio;
+use App\Enums\EstadoPlanOperacional;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\ModalidadSalidaCarga;
 use App\Enums\PrioridadCarga;
@@ -11,6 +12,7 @@ use App\Enums\RolUsuario;
 use App\Enums\TipoBulto;
 use App\Enums\TipoMovimiento;
 use App\Enums\TipoPlanOperacional;
+use App\Jobs\RecalcularArbitrajePlanificador;
 use App\Models\Camara;
 use App\Models\Carga;
 use App\Models\CargaFolio;
@@ -28,9 +30,14 @@ use App\Models\Temporada;
 use App\Models\TunelPrefrio;
 use App\Models\UbicacionActual;
 use App\Models\User;
+use App\Services\Estiba\ServicioPlanesOperacionales;
+use App\Services\Planificador\ServicioArbitrajeManiobras;
 use App\Services\Planificador\ServicioDepuracionIngresosCamara;
+use App\Services\Planificador\ServicioEstadoArbitrajePlanificador;
+use App\Services\Planificador\ServicioPuestoMandoPlanificador;
 use App\Services\Prefrio\ServicioGeneracionRecepcionTunel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -325,6 +332,78 @@ class RecepcionTunelRollingTest extends TestCase
         $this->assertSame(1, app(ServicioDepuracionIngresosCamara::class)->depurarTemporada($contexto['temporada']));
         $this->assertSame(EstadoTareaMovimiento::Cancelada, $primera->refresh()->estado);
         $this->assertSame(EstadoTareaMovimiento::Pendiente, $segunda->refresh()->estado);
+    }
+
+    public function test_actualiza_la_bandeja_y_el_worker_cierra_la_recepcion_y_el_reordenamiento_superados(): void
+    {
+        Queue::fake([RecalcularArbitrajePlanificador::class]);
+        $this->habilitarGeneracion();
+        $contexto = $this->crearProcesoAprobado(1);
+        $temporada = $contexto['temporada'];
+        $usuario = $contexto['usuario'];
+        $generador = app(ServicioGeneracionRecepcionTunel::class);
+        $recepcion = $generador->generar($contexto['proceso'], $usuario);
+        $ingreso = $recepcion->tareas()->sole();
+        $folio = $contexto['folios'][0];
+
+        $camara = Camara::create(['codigo' => 'CT-MANUAL', 'nombre' => 'Cámara PT']);
+        $origen = Posicion::create(['camara_id' => $camara->id, 'banda' => 1, 'posicion' => 1, 'nivel' => 1, 'etiqueta' => 'B01-P01-N1']);
+        $destino = Posicion::create(['camara_id' => $camara->id, 'banda' => 1, 'posicion' => 2, 'nivel' => 1, 'etiqueta' => 'B01-P02-N1']);
+        $ingreso->updateQuietly(['estado' => EstadoTareaMovimiento::Cancelada]);
+        $orden = app(ServicioPlanesOperacionales::class)->crear($temporada, TipoPlanOperacional::ReordenamientoCamara,
+            'Ordenar pallet', $usuario, [[
+                'folio_id' => $folio->id, 'tipo_movimiento' => TipoMovimiento::Reubicacion,
+                'camara_origen_id' => $camara->id, 'posicion_origen_id' => $origen->id,
+                'camara_destino_id' => $camara->id, 'posicion_destino_id' => $destino->id,
+            ]])->tareas()->sole();
+        $ingreso->updateQuietly(['estado' => EstadoTareaMovimiento::Pendiente]);
+
+        $arbitraje = app(ServicioArbitrajeManiobras::class);
+        $ciclo = $arbitraje->arbitrar($temporada);
+        $this->assertCount(2, $ciclo->decisiones);
+        $estado = app(ServicioEstadoArbitrajePlanificador::class);
+        $estado->solicitar($temporada, 'prueba');
+        $estado->completarCalculo($temporada->id, $estado->iniciarCalculo($temporada->id), $ciclo, 1);
+
+        // Simula datos heredados con una estiba registrada y las labores todavía abiertas.
+        $ubicacion = UbicacionActual::create(['folio_id' => $folio->id, 'camara_id' => $camara->id, 'posicion_id' => $origen->id, 'ubicado_at' => now()]);
+        $puesto = app(ServicioPuestoMandoPlanificador::class);
+        $this->assertCount(1, $puesto->obtener($temporada)['arbitraje']['ciclo']['decisiones']);
+        app()->call([new RecalcularArbitrajePlanificador($temporada->id), 'handle']);
+        $this->assertSame(EstadoTareaMovimiento::Cancelada, $ingreso->refresh()->estado);
+        $this->assertTrue($ingreso->contexto[ServicioDepuracionIngresosCamara::CUMPLIDA_FUERA_PLANIFICADOR]);
+        $this->assertSame(EstadoPlanOperacional::Completado, $recepcion->refresh()->estado);
+        $this->assertSame(EstadoTareaMovimiento::Pendiente, $orden->refresh()->estado);
+
+        // El camarero realizó el reordenamiento por su cuenta.
+        $ubicacion->update(['posicion_id' => $destino->id]);
+        $this->assertSame([], $puesto->obtener($temporada)['arbitraje']['ciclo']['decisiones']);
+        app()->call([new RecalcularArbitrajePlanificador($temporada->id), 'handle']);
+        $this->assertSame(EstadoTareaMovimiento::Cancelada, $orden->refresh()->estado);
+        $this->assertStringContainsString('el origen de este reordenamiento cambió', $orden->motivo_cancelacion);
+
+        // Al quedar sin posición para un movimiento posterior no debe volver la recepción de este túnel.
+        $ubicacion->delete();
+        $generador->generar($contexto['proceso'], $usuario);
+        $this->assertSame(1, $recepcion->tareas()->count());
+        $this->assertSame(EstadoPlanOperacional::Completado, $recepcion->refresh()->estado);
+    }
+
+    public function test_el_worker_cierra_la_recepcion_de_tunel_si_el_folio_ya_fue_despachado(): void
+    {
+        Queue::fake([RecalcularArbitrajePlanificador::class]);
+        $this->habilitarGeneracion();
+        $contexto = $this->crearProcesoAprobado(1);
+        $recepcion = app(ServicioGeneracionRecepcionTunel::class)->generar($contexto['proceso'], $contexto['usuario']);
+        $tarea = $recepcion->tareas()->sole();
+        $tarea->folio->update(['activo' => false, 'estado_operacional' => 'despachado']);
+
+        app()->call([new RecalcularArbitrajePlanificador($contexto['temporada']->id), 'handle']);
+
+        $this->assertSame(EstadoTareaMovimiento::Cancelada, $tarea->refresh()->estado);
+        $this->assertStringContainsString('está despachado', $tarea->motivo_cancelacion);
+        $this->assertTrue($tarea->contexto[ServicioDepuracionIngresosCamara::CUMPLIDA_FUERA_PLANIFICADOR]);
+        $this->assertSame(EstadoPlanOperacional::Completado, $recepcion->refresh()->estado);
     }
 
     private function crearProcesoAprobado(int $cantidad, array $tipos = []): array

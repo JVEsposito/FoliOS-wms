@@ -44,7 +44,7 @@ class RecalcularArbitrajePlanificador implements ShouldBeUniqueUntilProcessing, 
             return;
         }
 
-        app(ServicioDepuracionIngresosCamara::class)->depurarNoOperablesTemporada($temporada);
+        app(ServicioDepuracionIngresosCamara::class)->depurarTemporada($temporada);
         $version = $estado->iniciarCalculo($this->temporadaId);
         $inicio = hrtime(true);
         try {

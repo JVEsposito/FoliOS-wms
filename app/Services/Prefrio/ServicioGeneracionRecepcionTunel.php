@@ -21,6 +21,7 @@ use App\Services\Cargas\ServicioPlanConcentracionCarga;
 use App\Services\Estiba\ServicioPlanesOperacionales;
 use App\Services\InspeccionSag\ServicioPreparacionFisicaSag;
 use App\Services\Planificador\ElegibilidadFolioPlanificador;
+use App\Services\Planificador\ServicioDepuracionIngresosCamara;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -214,7 +215,8 @@ class ServicioGeneracionRecepcionTunel
                     ->where('referencia_tipo', self::REFERENCIA_TIPO)
                     ->where('referencia_id', $asignacion->proceso_prefrio_id)
                     ->where(fn ($final) => $final->where('estado', EstadoPlanOperacional::Cancelado)
-                        ->orWhere('tareas_movimiento.estado', EstadoTareaMovimiento::Completada)))
+                        ->orWhere('tareas_movimiento.estado', EstadoTareaMovimiento::Completada)
+                        ->orWhere('tareas_movimiento.contexto->'.ServicioDepuracionIngresosCamara::CUMPLIDA_FUERA_PLANIFICADOR, true)))
                 ->exists()
             || ($asignacion->finalizado_parcial_at !== null && CargaFolio::query()->where('folio_id', $folio->id)
                 ->whereIn('estado', [EstadoCargaFolio::EnAnden, EstadoCargaFolio::Cargado])->exists())) {

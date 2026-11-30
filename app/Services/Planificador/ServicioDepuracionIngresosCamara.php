@@ -5,6 +5,7 @@ namespace App\Services\Planificador;
 use App\Enums\AccionResolucionDiscrepancia;
 use App\Enums\EstadoDiscrepanciaManiobra;
 use App\Enums\EstadoManiobraOperacional;
+use App\Enums\EstadoOperacionalFolio;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\TipoBulto;
 use App\Enums\TipoMovimiento;
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Suelta los ingresos a cámara (salida de túnel, reingreso o pallet pendiente) que ya no corresponden:
+ * Suelta las tareas de cámara que ya no corresponden a la operación:
  *
  * - el folio es saldo o ya no está activo (consumido en una repa, despachado): el planificador nunca pide
  *   estibar saldos, sin importar cómo nació la tarea (generación, repa posterior o restauración);
@@ -37,6 +38,7 @@ use Throwable;
  * - un resultado de REPA que ya salió de REPA: el camarero lo ubicó directamente (o lo movió desde la posición
  *   donde lo dejó la repa). El retiro se da por cumplido, no se vuelve a pedir moverlo, el objetivo REPA se cierra
  *   cuando ya no le quedan pallets por retirar y la prioridad del buffer REPA se recalcula con lo que de verdad falta.
+ * - el pallet de un reordenamiento cambió de posición: el movimiento debe recalcularse desde su origen vigente.
  *
  * Un paso «en movimiento» de un pallet que ya está ubicado nunca podrá completarse, así que también se cierra.
  * Una maniobra con custodia temporal activa se respeta. Si la maniobra estaba pausada por una discrepancia,
@@ -44,14 +46,11 @@ use Throwable;
  */
 class ServicioDepuracionIngresosCamara
 {
-    /** Planes cuyo pallet entra a cámara desde afuera (túnel, andén o ubicación pendiente). */
-    private const PLANES_INGRESO = [TipoPlanOperacional::RecepcionTunel, TipoPlanOperacional::AlmacenamientoPallet];
-
     private const ESTADOS_SIN_INICIAR = [EstadoTareaMovimiento::Bloqueada, EstadoTareaMovimiento::Pendiente, EstadoTareaMovimiento::Asumida];
 
     private const ESTADOS_ACTIVOS = [...self::ESTADOS_SIN_INICIAR, EstadoTareaMovimiento::EnProceso];
 
-    /** Marca en la tarea que el retiro de REPA se cumplió fuera del planificador (cierra el objetivo). */
+    /** Registra una recepción resuelta por la operación física fuera de la tarea guiada. */
     public const CUMPLIDA_FUERA_PLANIFICADOR = 'cumplida_fuera_planificador';
 
     public function __construct(private readonly ServicioPlanesOperacionales $planes) {}
@@ -70,34 +69,24 @@ class ServicioDepuracionIngresosCamara
             ->orderBy('created_at')->limit(max(1, $limite))->get(), null);
     }
 
-    /** Repara también tareas históricas de cualquier clase, sin depender de la consola. */
-    public function depurarNoOperablesTemporada(Temporada $temporada, int $limite = 200): int
-    {
-        return $this->depurar($this->candidatas()
-            ->whereHas('folio', ElegibilidadFolioPlanificador::noOperables(...))
-            ->whereHas('planOperacional', fn ($q) => $q->where('temporada_id', $temporada->id))
-            ->orderBy('id')->limit($limite)->get(), null);
-    }
-
     /** @return Builder<TareaMovimiento> */
     private function candidatas(): Builder
     {
         return TareaMovimiento::query()->whereIn('estado', ElegibilidadFolioPlanificador::TAREAS_VIVAS)
             ->where(fn ($q) => $q->whereHas('folio', ElegibilidadFolioPlanificador::noOperables(...))
+                ->orWhere(ElegibilidadFolioPlanificador::pasosConUbicacionSuperada(...))
                 ->orWhere(fn ($ingreso) => $ingreso
                     ->where('tipo_movimiento', TipoMovimiento::UbicacionInicial->value)
                     ->where(fn ($paso) => $paso->whereNull('tipo_paso_maniobra')->orWhere('tipo_paso_maniobra', TipoPasoManiobra::MovimientoPermanente->value))
-                    ->whereHas('planOperacional', fn ($plan) => $plan->whereIn('tipo', array_map(fn ($t) => $t->value, self::PLANES_INGRESO)))
-                    ->whereHas('folio', fn ($folio) => $folio->where('tipo_bulto', '!=', TipoBulto::Pallet->value)
-                        ->orWhereHas('ubicacionActual', fn ($ubicacion) => $ubicacion->whereNotNull('posicion_id'))))
+                    ->whereHas('planOperacional', fn ($plan) => $plan->whereIn('tipo', ElegibilidadFolioPlanificador::PLANES_INGRESO))
+                    ->whereHas('folio', fn ($folio) => $folio->where('tipo_bulto', '!=', TipoBulto::Pallet->value)))
                 ->orWhere(fn ($repa) => $repa
                     ->where(fn ($paso) => $paso->whereNull('tipo_paso_maniobra')->orWhere('tipo_paso_maniobra', TipoPasoManiobra::MovimientoPermanente->value))
                     ->whereHas('planOperacional', fn ($plan) => $plan->where('tipo', TipoPlanOperacional::RecepcionRepaletizaje->value))
                     // Ubicado en una posición distinta de la que tenía al nacer el retiro: ya salió de REPA.
                     ->whereHas('folio.ubicacionActual', fn ($ubicacion) => $ubicacion->whereNotNull('ubicaciones_actuales.posicion_id')
                         ->where(fn ($q) => $q->whereNull('tareas_movimiento.posicion_origen_id')
-                            ->orWhereColumn('ubicaciones_actuales.posicion_id', '!=', 'tareas_movimiento.posicion_origen_id')))))
-            ->with(['folio.ubicacionActual.camara', 'folio.ubicacionActual.posicion', 'planOperacional.creadoPor']);
+                            ->orWhereColumn('ubicaciones_actuales.posicion_id', '!=', 'tareas_movimiento.posicion_origen_id')))));
     }
 
     /** @param iterable<TareaMovimiento> $tareas */
@@ -124,11 +113,11 @@ class ServicioDepuracionIngresosCamara
                     if ($motivo === null || ! $responsable) {
                         return null;
                     }
-                    $retiroRepaCumplido = $this->retiroRepaCumplido($actual);
+                    $recepcionCumplida = $this->recepcionCumplida($actual);
                     if ($actual->maniobra_operacional_id) {
-                        return $this->marcarRetiroRepaCumplido($this->cancelarManiobra($actual, $responsable, $motivo), $retiroRepaCumplido);
+                        return $this->marcarRecepcionCumplida($this->cancelarManiobra($actual, $responsable, $motivo), $recepcionCumplida);
                     }
-                    if (! ElegibilidadFolioPlanificador::operable($actual->folio)) {
+                    if (! ElegibilidadFolioPlanificador::operable($actual->folio) || $actual->estado === EstadoTareaMovimiento::EnProceso) {
                         // Los registros anteriores a maniobras también pueden conservar un paso en proceso.
                         if (CustodiaTemporalManiobra::where('folio_id', $actual->folio_id)->where('estado', 'activa')->lockForUpdate()->exists()) {
                             return null;
@@ -137,12 +126,12 @@ class ServicioDepuracionIngresosCamara
                             'cancelada_por_user_id' => $responsable->id, 'motivo_cancelacion' => Str::limit($motivo, 255, ''), 'version' => $actual->version + 1]);
                         app(ServicioReservasTareasMovimiento::class)->liberarPasoObsoleto($actual, $motivo);
 
-                        return $actual;
+                        return $this->marcarRecepcionCumplida($actual, $recepcionCumplida);
                     }
 
-                    return $this->marcarRetiroRepaCumplido(
+                    return $this->marcarRecepcionCumplida(
                         $this->planes->cancelarPorReplanificacion($actual, $responsable, $motivo),
-                        $retiroRepaCumplido,
+                        $recepcionCumplida,
                     );
                 }, attempts: 3);
                 if ($resultado?->estado === EstadoTareaMovimiento::Cancelada) {
@@ -247,33 +236,35 @@ class ServicioDepuracionIngresosCamara
 
             return "{$folio->numero_folio} ya está ubicado en {$lugar}: el retiro de REPA se da por cumplido.";
         }
+        if ($folio instanceof Folio && $folio->ubicacionActual?->posicion_id !== null
+            && $this->ubicacionSuperada($tarea)) {
+            $ubicacion = $folio->ubicacionActual;
+            $lugar = trim(($ubicacion->camara?->nombre ?? 'cámara').' · '.($ubicacion->posicion?->etiqueta ?? ''), ' ·');
+            if (in_array($tarea->planOperacional?->tipo, ElegibilidadFolioPlanificador::PLANES_REORDENAMIENTO, true)) {
+                return "{$folio->numero_folio} ya se movió a {$lugar}: el origen de este reordenamiento cambió.";
+            }
+            if ($folio->tipo_bulto === TipoBulto::Pallet) {
+                return "{$folio->numero_folio} ya está ubicado en {$lugar}: la salida se da por cumplida.";
+            }
+        }
         if (! $folio instanceof Folio
             || $tarea->tipo_movimiento !== TipoMovimiento::UbicacionInicial
             || ! in_array($tarea->estado, self::ESTADOS_ACTIVOS, true)
             || ! in_array($tarea->tipo_paso_maniobra, [null, TipoPasoManiobra::MovimientoPermanente], true)
-            || ! in_array($tarea->planOperacional?->tipo, self::PLANES_INGRESO, true)) {
+            || ! in_array($tarea->planOperacional?->tipo, ElegibilidadFolioPlanificador::PLANES_INGRESO, true)) {
             return null;
-        }
-        if (! $folio->activo) {
-            return "{$folio->numero_folio} ya no está activo (consumido o despachado): no hay nada que estibar.";
         }
         if ($folio->tipo_bulto !== TipoBulto::Pallet) {
             return "{$folio->numero_folio} es saldo: el planificador no pide estibar saldos.";
         }
-        $ubicacion = $folio->ubicacionActual;
-        if ($ubicacion?->posicion_id === null) {
-            return null;
-        }
-        // Si otra labor activa lo saca de su posición (retiro, despeje), la ubicación actual es transitoria.
-        $otraLabor = TareaMovimiento::query()->where('folio_id', $folio->id)->whereKeyNot($tarea->id)
-            ->whereIn('estado', array_map(fn ($e) => $e->value, self::ESTADOS_ACTIVOS))
-            ->where('tipo_movimiento', '!=', TipoMovimiento::UbicacionInicial->value)->exists();
-        if ($otraLabor) {
-            return null;
-        }
-        $lugar = trim(($ubicacion->camara?->nombre ?? 'cámara').' · '.($ubicacion->posicion?->etiqueta ?? ''), ' ·');
 
-        return "{$folio->numero_folio} ya está ubicado en {$lugar}: la salida se da por cumplida.";
+        return null;
+    }
+
+    private function ubicacionSuperada(TareaMovimiento $tarea): bool
+    {
+        return TareaMovimiento::whereKey($tarea->id)
+            ->tap(ElegibilidadFolioPlanificador::pasosConUbicacionSuperada(...))->exists();
     }
 
     /**
@@ -301,8 +292,16 @@ class ServicioDepuracionIngresosCamara
             ->exists();
     }
 
-    /** Deja constancia de que el retiro se cumplió fuera del planificador; con eso el objetivo REPA puede cerrarse. */
-    private function marcarRetiroRepaCumplido(?TareaMovimiento $tarea, bool $cumplido): ?TareaMovimiento
+    private function recepcionCumplida(TareaMovimiento $tarea): bool
+    {
+        return $this->retiroRepaCumplido($tarea)
+            || ($tarea->planOperacional?->tipo === TipoPlanOperacional::RecepcionTunel
+                && ($tarea->folio->estado_operacional === EstadoOperacionalFolio::Despachado
+                    || $tarea->folio->asignacionesCarga()->whereIn('estado', ElegibilidadFolioPlanificador::FUERA_DE_CAMARA)->exists()
+                    || ($tarea->folio->tipo_bulto === TipoBulto::Pallet && $this->ubicacionSuperada($tarea))));
+    }
+
+    private function marcarRecepcionCumplida(?TareaMovimiento $tarea, bool $cumplido): ?TareaMovimiento
     {
         if (! $cumplido || $tarea?->estado !== EstadoTareaMovimiento::Cancelada) {
             return $tarea;
