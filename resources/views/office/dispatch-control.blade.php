@@ -61,7 +61,7 @@
                     <div class="dcx-table-wrap">
                         <table class="dcx-table">
                             <thead>
-                                <tr><th>Referencia embarque / carga</th><th>Exportadora</th><th>Contenedor</th><th>Pallets</th><th>Estado</th><th>Inicio</th><th>Cierre</th></tr>
+                                <tr><th>Referencia embarque / carga</th><th>Exportadora</th><th>Contenedor</th><th>Con posición</th><th>Estado</th><th>Inicio</th><th>Cierre</th></tr>
                             </thead>
                             <tbody id="dcxRows"><tr><td colspan="7">Cargando…</td></tr></tbody>
                         </table>
@@ -81,6 +81,8 @@
                             <p id="dcxDetailMeta">—</p>
                         </div>
                         <div class="dcx-detail__actions">
+                            <button class="secondary-button" id="dcxEdit" type="button" hidden>Completar planilla</button>
+                            <button class="secondary-button" id="dcxClose" type="button" hidden>Cerrar planilla</button>
                             <button class="primary-button" id="dcxDownload" type="button">Descargar R-24 (Excel)</button>
                         </div>
                     </div>
@@ -114,10 +116,22 @@
                         </div>
                     </section>
                     <section aria-labelledby="dcxClosingTitle"><h3 id="dcxClosingTitle">Cierre</h3><div id="dcxClosing"></div></section>
-                    <section aria-labelledby="dcxPhotosTitle"><h3 id="dcxPhotosTitle">Fotos</h3><div class="dcx-photos-pdf" id="dcxPhotosPdf" hidden><p id="dcxPhotosPdfText"></p><button class="secondary-button" id="dcxPhotosPdfButton" type="button">Ver PDF de fotos</button></div><div class="dcx-photos" id="dcxPhotos"></div><p class="dcx-muted" id="dcxPhotosPending" hidden></p></section>
+                    <section aria-labelledby="dcxPhotosTitle">
+                        <h3 id="dcxPhotosTitle">Fotos</h3>
+                        <form id="dcxPhotoForm" hidden>
+                            <div class="dcx-edit-grid">
+                                <label><span>Categoría de las fotos</span><select id="dcxPhotoType" name="tipo" required></select></label>
+                                <label><span>Fotos guardadas</span><input name="archivos" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
+                            </div>
+                            <p class="form-error" id="dcxPhotoError" role="alert"></p>
+                            <button class="secondary-button" type="submit">Subir fotos</button>
+                        </form>
+                        <div class="dcx-photos-pdf" id="dcxPhotosPdf" hidden><p id="dcxPhotosPdfText"></p><button class="secondary-button" id="dcxPhotosPdfButton" type="button">Ver PDF de fotos</button></div>
+                        <div class="dcx-photos" id="dcxPhotos"></div><p class="dcx-muted" id="dcxPhotosPending" hidden></p>
+                    </section>
                     <section class="dcx-reopen" id="dcxReopen" hidden aria-labelledby="dcxReopenTitle">
                         <h3 id="dcxReopenTitle">Reabrir planilla</h3>
-                        <p>La planilla vuelve a borrador para que consolidación la corrija desde la PDA. El motivo queda en su historial.</p>
+                        <p>La planilla vuelve a borrador para corregirla desde Oficina o la PDA. El motivo queda en su historial.</p>
                         <form id="dcxReopenForm" novalidate>
                             <label><span>Motivo *</span><textarea name="motivo" rows="2" maxlength="1000" placeholder="Qué hay que corregir" required></textarea></label>
                             <p class="form-error" id="dcxReopenError" role="alert"></p>
@@ -129,6 +143,19 @@
             </section>
         </main>
 
+        <dialog class="dcx-editor" id="dcxEditor" aria-labelledby="dcxEditorTitle">
+            <form id="dcxEditorForm">
+                <header>
+                    <h2 id="dcxEditorTitle">Completar planilla R-24</h2>
+                    <button class="secondary-button" id="dcxCancelEdit" type="button">Cancelar</button>
+                </header>
+                <div id="dcxEditorFields"></div>
+                <footer>
+                    <p class="form-error" id="dcxEditorError" role="alert"></p>
+                    <button class="primary-button" type="submit">Guardar planilla</button>
+                </footer>
+            </form>
+        </dialog>
         <div class="loading is-hidden" id="officeLoading" aria-hidden="true"><span></span><strong id="officeLoadingText">Procesando…</strong></div>
         <div class="toast-region" id="officeToasts" aria-live="polite"></div>
     </body>

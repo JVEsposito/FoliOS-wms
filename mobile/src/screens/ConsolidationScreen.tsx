@@ -38,6 +38,7 @@ export function ConsolidationScreen({ auth, baseUrl, onLogout }: { auth: AuthSes
   const canRegister = auth.usuario.capacidades.puede_registrar_control_despacho === true;
   const [catalog, setCatalog] = useState<ConsolidationCatalog | null>(null);
   const [loads, setLoads] = useState<ConsolidationLoad[]>([]);
+  const [loadSearch, setLoadSearch] = useState('');
   const [control, setControl] = useState<ConsolidationControl | null>(null);
   const [tab, setTab] = useState<Tab>('pallets');
   const [draft, setDraft] = useState<ConsolidationDraft>({});
@@ -98,7 +99,7 @@ export function ConsolidationScreen({ auth, baseUrl, onLogout }: { auth: AuthSes
   }
 
   async function loadList() {
-    const [catalogResult, loadResult] = await Promise.all([catalog ? Promise.resolve(catalog) : api.catalog(), api.loads()]);
+    const [catalogResult, loadResult] = await Promise.all([catalog ? Promise.resolve(catalog) : api.catalog(), api.loads(loadSearch.trim())]);
     if (!alive.current) return;
     setCatalog(catalogResult); setLoads(loadResult);
   }
@@ -279,8 +280,14 @@ export function ConsolidationScreen({ auth, baseUrl, onLogout }: { auth: AuthSes
         <EstibaButton label="Reintentar envío" busy={busy} onPress={() => void run(() => send(pending.label, pending.run))} />
       </EstibaPanel> : null}
 
-      {!control ? <EstibaPanel title="Cargas en andén" actions={<EstibaButton label="Actualizar" variant="secondary" disabled={busy} onPress={() => void run(loadList)} />}>
-        {loads.length === 0 ? <Text style={s.body}>No hay cargas en el andén. La planilla se abre cuando llega el camión o el primer pallet.</Text> : null}
+      {!control ? <EstibaPanel title="Cargas en andén y planillas pendientes" actions={<EstibaButton label="Actualizar" variant="secondary" disabled={busy} onPress={() => void run(loadList)} />}>
+        <View style={s.row}>
+          <TextInput style={[s.scan, s.grow, s.loadSearch]} value={loadSearch} onChangeText={setLoadSearch} editable={!blocked}
+            accessibilityLabel="Buscar por carga, instructivo o contenedor" placeholder="Carga, instructivo o contenedor" maxLength={60}
+            placeholderTextColor={colors.muted} returnKeyType="search" onSubmitEditing={() => void run(loadList)} />
+          <EstibaButton label="Buscar" variant="secondary" disabled={blocked} onPress={() => void run(loadList)} />
+        </View>
+        {loads.length === 0 ? <Text style={s.body}>No hay cargas ni planillas pendientes para esta búsqueda.</Text> : null}
         {loads.map((load) => <Pressable key={load.id} accessibilityRole="button" disabled={blocked || (!load.control && !canRegister)}
           onPress={() => void run(() => openLoad(load))} style={[s.card, (!load.control && !canRegister) && s.dim]}>
           <View style={s.between}><EntityCode value={load.referencia_embarque || load.codigo} large />
@@ -288,7 +295,7 @@ export function ConsolidationScreen({ auth, baseUrl, onLogout }: { auth: AuthSes
           <Text style={s.body}>{[load.referencia_embarque ? `Carga ${load.codigo}` : null, load.exportadora, load.contenedor, load.anden ? `Andén ${load.anden}` : null, load.patente].filter(Boolean).join(' · ') || 'Sin datos de embarque'}</Text>
           <Text style={s.body}>{load.instructivos?.length ? `Instructivo${load.instructivos.length > 1 ? 's' : ''}: ${load.instructivos.join(' · ')}` : 'Sin instructivo de referencia'}</Text>
           <Text style={s.muted}>{load.cargados}/{load.pallets} cargados · {load.en_anden} en andén{load.control ? ` · ${load.control.posicionados} con posición` : ''}</Text>
-          <Text style={s.link}>{load.control ? 'Abrir planilla' : canRegister ? 'Iniciar planilla R-24' : 'Sin planilla'}</Text>
+          <Text style={s.link}>{load.control ? (load.estado === 'cerrada' && load.control.estado === 'borrador' ? 'Completar planilla de despacho cerrado' : 'Abrir planilla') : canRegister ? 'Iniciar planilla R-24' : 'Sin planilla'}</Text>
         </Pressable>)}
       </EstibaPanel> : null}
 
@@ -462,32 +469,46 @@ function PhotosPanel({ api, control, catalog, editable, onChange, onError }: {
     return () => { active = false; };
   }, [control.fotos]);
 
-  async function upload(photo: PendingPhoto) {
+  async function upload(photos: PendingPhoto[]) {
     setBusy(true);
+    let uploaded = 0;
     try {
-      await api.uploadPhoto(control.id, photo.tipo, photo.operationId, photo.archivo);
-      setQueue((old) => old.filter((p) => p.operationId !== photo.operationId));
-      onChange(await api.detail(control.id));
+      for (const photo of photos) {
+        try {
+          await api.uploadPhoto(control.id, photo.tipo, photo.operationId, photo.archivo);
+          uploaded++;
+          setQueue((old) => old.filter((p) => p.operationId !== photo.operationId));
+        } catch (e) {
+          setQueue((old) => old.map((p) => (p.operationId === photo.operationId ? { ...p, error: message(e) } : p)));
+        }
+      }
+      if (uploaded) onChange(await api.detail(control.id));
     } catch (e) {
-      setQueue((old) => old.map((p) => (p.operationId === photo.operationId ? { ...p, error: message(e) } : p)));
+      onError(message(e));
     } finally { setBusy(false); }
   }
-  async function pick(tipo: string, camera: boolean) {
+  async function pick(tipo: string, camera: boolean, disponibles: number) {
+    setBusy(true);
     try {
       if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error('Autoriza la cámara para fotografiar el despacho.');
       const options = { mediaTypes: ['images'] as ImagePicker.MediaType[], quality: 0.5, allowsEditing: false };
-      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync({
+        ...options, allowsMultipleSelection: disponibles > 1, selectionLimit: disponibles,
+      });
       if (result.canceled || !result.assets[0]) return;
-      const asset = result.assets[0];
-      const type = asset.mimeType ?? 'image/jpeg';
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('Usa JPG, PNG o WebP.');
-      if ((asset.fileSize ?? 0) > 8 * 1024 * 1024) throw new Error('La foto supera el máximo de 8 MiB.');
-      const operationId = Crypto.randomUUID();
-      const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
-      const photo = { operationId, tipo, archivo: { uri: asset.uri, name: `${operationId}.${ext}`, type } };
-      setQueue((old) => [...old, photo]);
-      await upload(photo);
+      if (result.assets.length > disponibles) throw new Error(`Puedes agregar hasta ${disponibles} fotos a esta categoría.`);
+      const photos = result.assets.map((asset) => {
+        const type = asset.mimeType ?? 'image/jpeg';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('Usa JPG, PNG o WebP.');
+        if ((asset.fileSize ?? 0) > 8 * 1024 * 1024) throw new Error('La foto supera el máximo de 8 MiB.');
+        const operationId = Crypto.randomUUID();
+        const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
+        return { operationId, tipo, archivo: { uri: asset.uri, name: `${operationId}.${ext}`, type } };
+      });
+      setQueue((old) => [...old, ...photos]);
+      await upload(photos);
     } catch (e) { onError(message(e)); }
+    finally { setBusy(false); }
   }
   async function remove(photoId: string) {
     setBusy(true);
@@ -521,6 +542,7 @@ function PhotosPanel({ api, control, catalog, editable, onChange, onError }: {
     const photos = control.fotos.filter((photo) => photo.tipo === type.clave);
     const archived = photos.filter((photo) => photo.archivada);
     const waiting = queue.filter((photo) => photo.tipo === type.clave);
+    const disponibles = type.maximo - photos.length - waiting.length;
     const requirement = photoRequirement(type, control.fotos_pendientes ?? [], catalog.exige_fotos === true);
     return <EstibaPanel key={type.clave} title={`${type.nombre} · ${photos.length}/${type.maximo}`}>
       {type.indicacion ? <Text style={s.body}>{type.indicacion}</Text> : null}
@@ -540,12 +562,12 @@ function PhotosPanel({ api, control, catalog, editable, onChange, onError }: {
         {waiting.map((photo) => <View key={photo.operationId} style={s.gap}>
           <Image source={{ uri: photo.archivo.uri }} style={s.photo} />
           <Text style={photo.error ? s.error : s.muted}>{photo.error ?? 'Subiendo…'}</Text>
-          {photo.error ? <Pressable disabled={busy} onPress={() => void upload(photo)}><Text style={s.link}>Reintentar</Text></Pressable> : null}
+          {photo.error ? <Pressable disabled={busy} onPress={() => void upload([photo])}><Text style={s.link}>Reintentar</Text></Pressable> : null}
         </View>)}
       </View>
       {editable ? <View style={s.row}>
-        <EstibaButton label="Tomar foto" disabled={busy || photos.length + waiting.length >= type.maximo} onPress={() => void pick(type.clave, true)} style={s.grow} />
-        <EstibaButton label="Galería" variant="secondary" disabled={busy || photos.length + waiting.length >= type.maximo} onPress={() => void pick(type.clave, false)} style={s.grow} />
+        <EstibaButton label="Tomar foto" disabled={busy || disponibles < 1} onPress={() => void pick(type.clave, true, disponibles)} style={s.grow} />
+        <EstibaButton label="Galería" variant="secondary" disabled={busy || disponibles < 1} onPress={() => void pick(type.clave, false, disponibles)} style={s.grow} />
       </View> : null}
     </EstibaPanel>;
   })}
@@ -554,6 +576,7 @@ function PhotosPanel({ api, control, catalog, editable, onChange, onError }: {
 }
 
 const s = StyleSheet.create({
+  loadSearch: { fontSize: 16, fontFamily: font.regular },
   root: { flex: 1, backgroundColor: colors.canvas },
   content: { padding: 14, gap: 14, paddingBottom: 40 },
   gap: { gap: 8 },

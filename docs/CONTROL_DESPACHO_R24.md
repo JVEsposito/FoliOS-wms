@@ -1,12 +1,24 @@
 # Control de despacho R-24 (Consolidación)
 
 Planilla **POEMP R-24 «Registro planilla control de despacho área frío»**. El equipo de
-consolidación la llena desde la **PDA**, módulo **Consolidación**. Oficina la consulta y la
+consolidación la llena desde la **PDA**, módulo **Consolidación**. Oficina la completa y la
 descarga en **Frigorífico → Despacho → Control de despacho (R-24)**
 (`/oficina/frigorifico/control-despacho`).
 
 Hay una planilla por carga. Lo que FoliOS ya sabe llega sugerido; el equipo lo confirma o
 corrige.
+
+### Planillas pendientes después del despacho
+
+Mientras la R-24 esté **En curso**, quien puede registrarla puede completar el encabezado,
+la inspección, las posiciones y los datos de cierre desde Oficina. Se puede posicionar un
+pallet que ya figure cargado o despachado. Esta edición registra quién y cuándo guardó
+la planilla y no mueve pallets en inventario.
+
+La PDA permite encontrar una planilla pendiente por carga, instructivo o contenedor.
+Desde **Fotos** se pueden adjuntar imágenes guardadas, eligiendo la categoría en Oficina
+o tocando **Galería** en la PDA. Se pueden elegir varias imágenes para la misma categoría
+según el cupo del set. Las fotos conservan la fecha real de subida.
 
 ## Cuándo se suma consolidación
 
@@ -196,8 +208,8 @@ oficial `resources/templates/control-despacho/poemp-r-24.xlsx`.
 
 | Módulo | Uso |
 |---|---|
-| `frigorifico.control-despacho` (oficina) | Consultar y descargar |
-| `consolidacion` (PDA) | Registrar la planilla |
+| `frigorifico.control-despacho` (oficina) | Consultar, completar y descargar según permiso |
+| `consolidacion` (PDA) | Registrar y completar la planilla |
 
 La migración crea el perfil **Consolidación de despacho**, con rol base despachador y ambos
 módulos. También agrega los dos módulos a los perfiles predeterminados de administración y
@@ -215,7 +227,7 @@ Capacidades:
 |---|---|
 | GET | `/api/control-despacho/catalogo` · `/cargas` · `/controles` · `/controles/{id}` · `/controles/{id}/planilla.xlsx` |
 | POST | `/api/control-despacho/cargas/{carga}/control` (abre o devuelve la planilla) |
-| PUT | `/api/control-despacho/controles/{id}` (secciones `encabezado`, `inspeccion`, `cierre`, con `version`) |
+| PUT | `/api/control-despacho/controles/{id}` (secciones `encabezado`, `inspeccion`, `cierre` y posiciones documentales, con `version`) |
 | POST / DELETE | `/api/control-despacho/controles/{id}/posiciones` · `/posiciones/{posicion}` |
 | POST | `/api/control-despacho/controles/{id}/cerrar` · `/reabrir` |
 | POST | `/api/control-despacho/controles/{id}/temperaturas` (completa la T° de pulpa, también con la planilla cerrada) |

@@ -57,9 +57,9 @@ const controlFixture = (pallets, extra = {}) => ({
   ], ...extra,
 });
 
-function harness({ closedWithPdf = false, loadReference = null } = {}) {
+function harness({ closedWithPdf = false, closedLoad = false, loadReference = null, gallery = [] } = {}) {
   const cache = new Map();
-  const calls = { loads: 0, start: [], position: [], save: [], temperatures: [], sharedPdf: 0, sharedPdfArgs: null };
+  const calls = { loads: 0, loadSearch: '', start: [], position: [], save: [], temperatures: [], sharedPdf: 0, sharedPdfArgs: null, gallery: [], uploads: [] };
   const storage = new Map();
   let sequence = 0;
   let failNextPosition = false;
@@ -82,7 +82,17 @@ function harness({ closedWithPdf = false, loadReference = null } = {}) {
   };
   const api = {
     catalog: async () => catalog,
-    loads: async () => { calls.loads += 1; return [{ id: 'g1', codigo: 'CAR-0007', referencia_embarque: loadReference, estado: 'despachada', exportadora: 'Subsole', embarque: 'EMB-1', instructivos: ['F026', 'F027'], contenedor: 'MSCU1', anden: 'AND-1', patente: 'ABCD12', pallets: 3, en_anden: 2, cargados: 1, control: closedWithPdf ? { id: 'c1', estado: 'cerrado', posicionados: 1 } : null }]; },
+    loads: async (buscar) => {
+      calls.loads += 1;
+      calls.loadSearch = buscar;
+      return [{ id: 'g1', codigo: 'CAR-0007', referencia_embarque: loadReference, estado: closedLoad ? 'cerrada' : 'despachada', exportadora: 'Subsole', embarque: 'EMB-1', instructivos: ['F026', 'F027'], contenedor: 'MSCU1', anden: 'AND-1', patente: 'ABCD12', pallets: 3, en_anden: 2, cargados: 1, control: closedWithPdf || closedLoad ? { id: 'c1', estado: current.estado, posicionados: 1 } : null }];
+    },
+    uploadPhoto: async (_id, tipo, operationId, archivo) => {
+      calls.uploads.push({ tipo, operationId, uri: archivo.uri });
+      const foto = { id: operationId, tipo, orden: current.fotos.length + 1, url: null, miniatura_url: null, subida_at: null };
+      current = { ...current, fotos: [...current.fotos, foto] };
+      return foto;
+    },
     sharePhotosPdf: async (...args) => { calls.sharedPdf += 1; calls.sharedPdfArgs = args; },
     thumbnail: async () => null,
     start: async (loadId, operation) => { calls.start.push({ loadId, operation }); return current; },
@@ -119,7 +129,10 @@ function harness({ closedWithPdf = false, loadReference = null } = {}) {
       const fieldMock = fieldUiMock(id); if (fieldMock) return fieldMock;
       if (id === 'react-native') return native;
       if (id === 'expo-crypto') return { randomUUID: () => `operation-${++sequence}` };
-      if (id === 'expo-image-picker') return {};
+      if (id === 'expo-image-picker') return { launchImageLibraryAsync: async (options) => {
+        calls.gallery.push(options);
+        return { canceled: false, assets: gallery };
+      } };
       if (id === '@react-native-async-storage/async-storage') return { __esModule: true, default: {
         getItem: async (key) => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async (key) => { storage.delete(key); },
       } };
@@ -330,6 +343,23 @@ test('con la planilla cerrada las fotos se ven en el PDF y se comparten desde ah
   } finally { await closed.unmount(); }
 });
 
+test('busca una R-24 atrasada y carga varias fotos de la galería', async () => {
+  const gallery = ['a', 'b'].map((name) => ({ uri: `file:///${name}.jpg`, mimeType: 'image/jpeg', fileSize: 3000 }));
+  const h = harness({ closedLoad: true, gallery });
+  try {
+    await h.mount();
+    await h.input('Buscar por carga, instructivo o contenedor', 'F026');
+    await h.press('Buscar');
+    assert.equal(h.calls.loadSearch, 'F026');
+    await h.press('Completar planilla de despacho cerrado', { containing: true });
+    await h.press('Fotos');
+    await h.press('Galería');
+    assert.equal(h.calls.gallery[0].allowsMultipleSelection, true);
+    assert.deepEqual(h.calls.uploads.map((item) => item.uri), ['file:///a.jpg', 'file:///b.jpg']);
+    assert.notEqual(h.calls.uploads[0].operationId, h.calls.uploads[1].operationId);
+    assert.match(h.text(), /Camión y patentes · 2\/4/);
+  } finally { await h.unmount(); }
+});
 
 test('el lobby conserva la referencia de embarque, la carga y todos los instructivos después de integrar main', async () => {
   const h = harness({ loadReference: 'F026 / F027' });

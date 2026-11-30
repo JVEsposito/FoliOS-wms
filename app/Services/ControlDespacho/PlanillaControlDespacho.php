@@ -30,7 +30,7 @@ class PlanillaControlDespacho
     ];
 
     /** Cargas que el equipo de consolidación ve en la PDA. */
-    public function cargasEnAnden(string $temporadaId): Collection
+    public function cargasEnAnden(string $temporadaId, string $buscar = ''): Collection
     {
         $operacion = array_map(fn (EstadoCarga $estado): string => $estado->value, [...EstadoCarga::visiblesEnOperacion(), EstadoCarga::Despachada]);
 
@@ -45,11 +45,19 @@ class PlanillaControlDespacho
                             ->whereIn('estado', EstadoCargaFolio::valoresFueraDeCamara()))))
                 // Una planilla abierta se puede terminar aunque el despacho ya se haya cerrado.
                 ->orWhereHas('controlDespacho', fn (Builder $control): Builder => $control->where('estado', ControlDespacho::BORRADOR)))
+            ->when($buscar !== '', fn (Builder $consulta): Builder => $consulta->where(fn (Builder $filtro): Builder => $filtro
+                ->where('codigo', 'like', "%{$buscar}%")
+                ->orWhere('numero_orden_externa', 'like', "%{$buscar}%")
+                ->orWhereHas('controlDespacho', fn (Builder $control): Builder => $control->where('encabezado->referencia_embarque', 'like', "%{$buscar}%"))
+                ->orWhereHas('embarque', fn (Builder $embarque): Builder => $embarque
+                    ->where('codigo', 'like', "%{$buscar}%")->orWhere('contenedor', 'like', "%{$buscar}%")
+                    ->orWhereHas('instructivos', fn (Builder $instructivo): Builder => $instructivo->where('numero_externo', 'like', "%{$buscar}%")))))
             ->with(['embarque.cliente:id,nombre', 'embarque.instructivos', 'presenciaAndenActiva.anden:id,codigo,nombre', 'andenPrevisto:id,codigo,nombre', 'controlDespacho'])
             ->withCount([
                 'asignacionesActuales as pallets_activos',
                 'asignacionesActuales as pallets_en_anden' => fn (Builder $asignacion): Builder => $asignacion->where('estado', EstadoCargaFolio::EnAnden->value),
                 'asignacionesActuales as pallets_cargados' => fn (Builder $asignacion): Builder => $asignacion->where('estado', EstadoCargaFolio::Cargado->value),
+                'asignacionesHistoricas as pallets_despachados' => fn (Builder $asignacion): Builder => $asignacion->where('estado', EstadoCargaFolio::Despachado->value),
             ])
             ->orderByDesc('updated_at')
             ->limit(60)
@@ -75,9 +83,9 @@ class PlanillaControlDespacho
             'contenedor' => $carga->embarque?->contenedor,
             'anden' => $presencia?->anden?->codigo ?? $carga->andenPrevisto?->codigo,
             'patente' => $presencia?->patente ?? $carga->patente,
-            'pallets' => (int) ($carga->pallets_activos ?? 0),
+            'pallets' => (int) ($carga->pallets_activos ?? 0) + (int) ($carga->pallets_despachados ?? 0),
             'en_anden' => (int) ($carga->pallets_en_anden ?? 0),
-            'cargados' => (int) ($carga->pallets_cargados ?? 0),
+            'cargados' => (int) ($carga->pallets_cargados ?? 0) + (int) ($carga->pallets_despachados ?? 0),
             'control' => $control ? [
                 'id' => $control->id,
                 'estado' => $control->estado,

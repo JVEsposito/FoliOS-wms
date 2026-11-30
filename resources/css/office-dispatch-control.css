@@ -73,6 +73,31 @@
 .dcx-temps { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; }
 .dcx-temps label { display: grid; gap: 4px; }
 .dcx-temps span { color: var(--text-subtle); font-size: .78rem; font-weight: 700; }
+
+.dcx-editor {
+    width: min(960px, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    box-sizing: border-box;
+    padding: 20px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.dcx-editor::backdrop { background: rgb(0 0 0 / 55%); }
+.dcx-editor header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.dcx-editor h2 { margin: 0; }
+.dcx-editor details { margin-block: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.dcx-editor summary { cursor: pointer; font-weight: 700; margin-bottom: 10px; }
+.dcx-editor fieldset { margin: 0 0 14px; border: 0; padding: 0; min-width: 0; }
+.dcx-editor legend { font-weight: 700; margin-bottom: 6px; }
+.dcx-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 8px 12px; }
+.dcx-edit-grid label { display: grid; gap: 4px; min-width: 0; }
+.dcx-edit-grid label span { color: var(--text-subtle); font-size: .82rem; font-weight: 700; }
+.dcx-editor [data-assignment] input:not([type="checkbox"]) { min-width: 84px; }
+.dcx-editor footer { margin-top: 12px; }
+#dcxPhotoForm:not([hidden]) { margin-bottom: 14px; }
+.dcx-detail__actions [hidden] { display: none; }
 .dcx-reopen form { display: grid; gap: 8px; max-width: 560px; }
 .dcx-reopen label { display: grid; gap: 4px; }
 .dcx-reopen p { margin: 0 0 8px; color: var(--text-subtle); font-size: .88rem; }

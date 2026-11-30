@@ -39,10 +39,11 @@ class ControlDespachoController extends Controller
     }
 
     /** Cargas en andén para la PDA de consolidación. */
-    public function cargas(ServicioTemporadaActiva $temporadas): JsonResponse
+    public function cargas(Request $request, ServicioTemporadaActiva $temporadas): JsonResponse
     {
+        $datos = $request->validate(['buscar' => ['nullable', 'string', 'max:60']]);
         $temporada = $temporadas->buscar();
-        $cargas = $temporada ? $this->planilla->cargasEnAnden($temporada->id) : collect();
+        $cargas = $temporada ? $this->planilla->cargasEnAnden($temporada->id, trim($datos['buscar'] ?? '')) : collect();
 
         return $this->json(['data' => $cargas->map(fn (Carga $carga): array => $this->planilla->resumenCarga($carga))->values()]);
     }
@@ -116,13 +117,21 @@ class ControlDespachoController extends Controller
         $datos = $request->validate([
             'operacion_id' => ['required', 'uuid'],
             'version' => ['required', 'integer', 'min:1'],
+            'posiciones' => ['sometimes', 'array', 'list'],
+            'posiciones.*' => ['required', 'array:asignacion_id,posicion,codigo_pe,cajas,temperatura,compartir_posicion'],
+            'posiciones.*.asignacion_id' => ['required', 'uuid', 'distinct:ignore_case'],
+            'posiciones.*.posicion' => ['required', 'integer', 'min:1', 'max:'.FormularioControlDespacho::POSICION_MAXIMA],
+            'posiciones.*.codigo_pe' => ['nullable', Rule::in(array_keys(FormularioControlDespacho::orientaciones()))],
+            'posiciones.*.cajas' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'posiciones.*.temperatura' => ['nullable', 'numeric', 'between:-10,40'],
+            'posiciones.*.compartir_posicion' => ['nullable', 'boolean'],
             ...FormularioControlDespacho::reglas(),
         ]);
         $control = $this->servicio->guardar(
             $datos['operacion_id'],
             $controlDespacho,
             (int) $datos['version'],
-            collect($datos)->only(['encabezado', 'inspeccion', 'cierre'])->all(),
+            collect($datos)->only(['encabezado', 'inspeccion', 'cierre', 'posiciones'])->all(),
             $request->user(),
         );
 
