@@ -180,6 +180,7 @@ naves con sus ventanas de recepción, cortes documentales y el estado actual de 
 para quien consulta las cargas aunque no vea Comex comercial. Es solo lectura y lo usan el
 calendario de «Operación ahora» y la pantalla de oficina (ver
 `docs/INTERFAZ_OPERACION_AHORA.md`).
+
 **Servicios: frescura, puntualidad y la planta como fuente.** La pestaña *Servicios*
 (`GET /api/comex/comercial/itinerarios/servicios`) agrupa las salidas por servicio y muestra:
 
