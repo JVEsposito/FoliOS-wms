@@ -166,6 +166,15 @@ hay desde los demás. Si no hay salidas en el rango, indica la anterior y la sig
 **Destinos.** Ficha de los destinos con salidas desde hoy: cuántas, desde qué puertos, el
 tránsito mínimo y máximo, la próxima salida y las navieras.
 
+**Naves al programar embarques.** En el calendario de embarques de Frigorífico, el campo
+*Nave / vuelo* sugiere las naves de las fuentes vigentes con zarpe entre 3 días antes y 21
+días después de la fecha del embarque (`GET /api/comex/comercial/itinerarios/naves`). Al
+elegir una, completa la naviera si está vacía y el puerto de embarque si está vacío y la nave
+sale de un solo puerto, y muestra bajo el formulario el zarpe, el viaje, los arribos, si zarpa
+antes de la fecha del embarque y si las fuentes difieren. Es solo una ayuda del navegador: el
+backend operativo no depende de Comex, el campo sigue siendo libre y quien no consulta Comex
+comercial no ve sugerencias.
+
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
 incorporados localmente requieren el catálogo operativo.

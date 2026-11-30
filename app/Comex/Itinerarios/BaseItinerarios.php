@@ -109,6 +109,30 @@ class BaseItinerarios
         })->sortBy(fn (array $d): string => Claves::de($d['nombre']))->values()->all();
     }
 
+    /**
+     * Naves con zarpe en el rango según las fuentes vigentes, para sugerirlas al programar un
+     * embarque. Una nave puede salir de más de un puerto (por ejemplo, Valparaíso y San Vicente).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function naves(string $desde, string $hasta, ?string $buscar = null): array
+    {
+        $clave = Claves::de($buscar);
+        $margen = [CarbonImmutable::parse($desde)->subDays(8)->toDateString(), CarbonImmutable::parse($hasta)->addDays(8)->toDateString()];
+
+        return collect($this->fusion->fusionar($this->salidasVigentes()->whereBetween('zarpe', $margen)
+            ->when($clave !== '', fn (Builder $q): Builder => $q->where('nave_clave', 'like', '%'.$clave.'%'))->get()))
+            ->filter(fn (array $v): bool => $v['estado'] !== 'cancelada' && $v['zarpe'] >= $desde && $v['zarpe'] <= $hasta)
+            ->sortBy([['zarpe', 'asc'], ['nave', 'asc']])
+            ->map(fn (array $v): array => [
+                'nave' => $v['nave'], 'viaje' => $v['viaje'], 'servicio' => $v['servicio'], 'navieras' => $v['navieras'],
+                'puerto_salida' => $v['puerto_salida'], 'puerto_salida_nombre' => $v['puerto_salida_nombre'], 'zarpe' => $v['zarpe'],
+                'arribos' => collect($v['arribos'])->map(fn (array $a): array => ['puerto' => $a['puerto'], 'unlocode' => $a['unlocode'], 'llegada' => $a['llegada']])->all(),
+                'fuentes' => array_column($v['fuentes'], 'etiqueta'),
+                'discrepancias' => $v['discrepancias'],
+            ])->values()->take(300)->all();
+    }
+
     /** @return Builder<ItinerarioSalida> */
     private function salidasVigentes(): Builder
     {

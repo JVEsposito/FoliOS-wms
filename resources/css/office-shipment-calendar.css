@@ -105,3 +105,14 @@
 .shipment-request strong { display: block; color: var(--text-strong, var(--text)); }
 .shipment-request small { display: block; margin-top: 3px; color: var(--text-secondary, var(--muted)); font-size: .78rem; overflow-wrap: anywhere; }
 .shipment-request__actions { display: flex; gap: 8px; }
+
+/* Ayuda con las naves de los itinerarios publicados en Comex. */
+.shipment-vessel-hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.shipment-vessel-hint:empty {
+    display: none;
+}
