@@ -275,7 +275,8 @@ class ItinerariosBaseTest extends TestCase
         $this->assertSame(['NAVE FANTASMA'], array_column($datos['planta']['sin_itinerario'], 'nave'), 'El embarque aéreo no cuenta como nave.');
         $ym = collect($datos['planta']['confirmadas'])->firstWhere('nave', 'YM SUCCESS');
         $this->assertSame(2, $ym['embarques']);
-        $this->assertSame('2026-12-05', $ym['zarpe']);
+        $vista = collect($this->getJson(self::BASE.'/naves?'.http_build_query(['desde' => '2026-12-01', 'hasta' => '2026-12-10', 'buscar' => 'ym success']))->json('data'))->first();
+        $this->assertSame($vista['zarpe'], $ym['zarpe'], 'La planta usa la misma vista fusionada que la base.');
 
         // Pasados los zarpes, la salida publicada dos veces queda medida: se corrió un día.
         $this->travelTo(CarbonImmutable::parse('2026-12-20 10:00', 'America/Santiago'));

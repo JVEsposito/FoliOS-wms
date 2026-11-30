@@ -33,7 +33,7 @@ class ServiciosItinerario
 
     private const VENTANA_SALIDA_DIAS = 10;
 
-    public function __construct(private readonly LectorOperacion $lector) {}
+    public function __construct(private readonly LectorOperacion $lector, private readonly FusionSalidas $fusion) {}
 
     /** @return list<array<string, mixed>> */
     public function servicios(CarbonImmutable $ahora): array
@@ -95,11 +95,14 @@ class ServiciosItinerario
         }
 
         $claves = $embarques->map(fn (object $e): string => Claves::de($e->nave_vuelo))->filter()->unique()->values();
-        $salidas = ItinerarioSalida::query()->where('vigente', true)->whereIn('nave_clave', $claves->all())
+        // Misma vista fusionada que el resto de la base: una salida por nave y puerto aunque
+        // la publiquen varias fuentes, con el zarpe que la fusión considera vigente.
+        $salidas = collect($this->fusion->fusionar(ItinerarioSalida::query()->where('vigente', true)->whereIn('nave_clave', $claves->all())
             ->where('estado', '!=', 'cancelada')->whereNotNull('zarpe')
             ->whereBetween('zarpe', [CarbonImmutable::parse($desde)->subDays(3)->toDateString(), CarbonImmutable::parse($hasta)->addDays(21)->toDateString()])
-            ->get(['nave', 'nave_clave', 'viaje', 'servicio', 'puerto_salida', 'zarpe'])
-            ->groupBy('nave_clave');
+            ->with(['arribos', 'fuente'])->get()))
+            ->sortBy([['zarpe', 'asc'], ['puerto_salida', 'asc']])
+            ->groupBy(fn (array $v): string => Claves::de($v['nave']));
 
         $confirmadas = [];
         $sinItinerario = [];
@@ -117,11 +120,11 @@ class ServiciosItinerario
                 'puertos' => $grupo->pluck('puerto')->filter()->unique()->sort()->values()->all(),
                 'despachados' => $grupo->whereIn('carga_estado', ['cerrada', 'retorno_parcial'])->count(),
             ];
-            $coincide = ($salidas[$clave] ?? collect())->first(fn (ItinerarioSalida $s): bool => $fechas->contains(
-                fn (string $f): bool => $s->zarpe->toDateString() >= CarbonImmutable::parse($f)->subDays(3)->toDateString()
-                    && $s->zarpe->toDateString() <= CarbonImmutable::parse($f)->addDays(21)->toDateString()));
+            $coincide = ($salidas[$clave] ?? collect())->first(fn (array $v): bool => $fechas->contains(
+                fn (string $f): bool => $v['zarpe'] >= CarbonImmutable::parse($f)->subDays(3)->toDateString()
+                    && $v['zarpe'] <= CarbonImmutable::parse($f)->addDays(21)->toDateString()));
             if ($coincide !== null) {
-                $confirmadas[] = [...$resumen, 'zarpe' => $coincide->zarpe->toDateString(), 'viaje' => $coincide->viaje, 'servicio' => $coincide->servicio, 'puerto_salida' => $coincide->puerto_salida];
+                $confirmadas[] = [...$resumen, 'zarpe' => $coincide['zarpe'], 'viaje' => $coincide['viaje'], 'servicio' => $coincide['servicio'], 'puerto_salida' => $coincide['puerto_salida']];
             } else {
                 $sinItinerario[] = $resumen;
             }
