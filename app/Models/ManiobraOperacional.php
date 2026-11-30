@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoCustodiaTemporal;
 use App\Enums\EstadoManiobraOperacional;
 use App\Enums\PrioridadOperacional;
 use App\Models\Concerns\ImpideEliminacionFisica;
@@ -71,6 +72,11 @@ class ManiobraOperacional extends Model implements PerteneceATemporada
     public function custodiasTemporales(): HasMany
     {
         return $this->hasMany(CustodiaTemporalManiobra::class);
+    }
+
+    public function custodiasTemporalesActivas(): HasMany
+    {
+        return $this->custodiasTemporales()->where('estado', EstadoCustodiaTemporal::Activa);
     }
 
     public function reservasBandas(): HasMany
