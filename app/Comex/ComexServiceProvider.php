@@ -31,6 +31,7 @@ class ComexServiceProvider extends ServiceProvider
         RateLimiter::for('comex-configuracion', fn (Request $request): Limit => Limit::perMinute(30)->by($clave('configuracion', $request)));
         RateLimiter::for('comex-comercial', fn (Request $request): Limit => Limit::perMinute(60)->by($clave('comercial', $request)));
         RateLimiter::for('comex-itinerarios', fn (Request $request): Limit => Limit::perMinute(4)->by($clave('itinerarios', $request)));
+        RateLimiter::for('comex-itinerarios-correo', fn (Request $request): Limit => Limit::perMinute(20)->by('itinerarios-correo|'.$request->ip()));
         RateLimiter::for('comex-itinerarios-fuentes', fn (Request $request): Limit => Limit::perMinute(30)->by($clave('itinerarios-fuentes', $request)));
     }
 }

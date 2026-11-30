@@ -37,6 +37,15 @@ return [
     'itinerarios' => [
         'tokens_lectura' => (int) env('COMEX_ITINERARIOS_TOKENS', 16000),
         'segundos_lectura' => (int) env('COMEX_ITINERARIOS_SEGUNDOS', 150),
+        // Recepción por correo (docs/COMEX.md, «Itinerarios por correo»). Sin token, la ruta no existe.
+        'correo' => [
+            'token' => env('COMEX_ITINERARIOS_CORREO_TOKEN'),
+            // Correo del usuario de FoliOS a cuyo nombre quedan las fuentes; debe gestionar Comex comercial.
+            'usuario' => env('COMEX_ITINERARIOS_CORREO_USUARIO'),
+            // Direcciones o dominios (@forwarder.cl) aceptados, separados por coma. Vacío: cualquiera.
+            'remitentes' => array_values(array_filter(array_map('trim', explode(',', (string) env('COMEX_ITINERARIOS_CORREO_REMITENTES', ''))))),
+            'adjuntos_por_correo' => (int) env('COMEX_ITINERARIOS_CORREO_ADJUNTOS', 10),
+        ],
     ],
 
 ];
