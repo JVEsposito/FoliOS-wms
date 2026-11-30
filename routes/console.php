@@ -78,3 +78,10 @@ Schedule::command('materiales:recalcular-reposicion')->dailyAt('06:00')->timezon
 Schedule::command('finanzas:capturar-hechos --programada')
     ->everyTenMinutes()
     ->withoutOverlapping(30);
+
+// Horarios de navieras por API (DCSA). Sin conexiones en COMEX_NAVIERAS_API no hace nada.
+Schedule::command('comex:horarios-navieras')
+    ->dailyAt('05:47')
+    ->timezone('America/Santiago')
+    ->withoutOverlapping(120)
+    ->when(fn (): bool => config('comex.itinerarios.navieras_api.conexiones', []) !== []);

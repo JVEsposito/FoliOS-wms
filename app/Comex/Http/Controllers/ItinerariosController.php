@@ -84,7 +84,9 @@ final class ItinerariosController extends Controller
 
     public function archivo(ItinerarioFuente $fuente): StreamedResponse
     {
-        return Storage::disk('local')->download($fuente->archivo_ruta, $fuente->archivo_nombre, ['Content-Type' => 'application/pdf']);
+        $tipo = str_ends_with($fuente->archivo_ruta, '.json') ? 'application/json' : 'application/pdf';
+
+        return Storage::disk('local')->download($fuente->archivo_ruta, $fuente->archivo_nombre, ['Content-Type' => $tipo]);
     }
 
     public function subir(Request $request, FuentesItinerario $fuentes): JsonResponse

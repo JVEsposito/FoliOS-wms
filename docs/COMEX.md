@@ -236,6 +236,29 @@ sin revisión. FoliOS no lee el buzón: el servicio que ya recibe el correo llam
   muestra «Correo de …» como autor. La lectura usa la cola por defecto (`queue:work`); si la IA
   no está configurada, la fuente queda *sin lectura* con el motivo y se completa a mano.
 
+**Horarios por API de las navieras.** Las navieras adheridas al estándar DCSA Commercial
+Schedules 1.0 (Maersk, MSC, CMA CGM, Hapag-Lloyd, ONE, Evergreen, Yang Ming, HMM, ZIM, PIL)
+publican sus horarios por API con credenciales que entrega cada una a sus clientes.
+`php artisan comex:horarios-navieras` (programado a diario a las 05:47) pide
+`GET /v1/vessel-schedules` por cada puerto de `COMEX_NAVIERAS_API_PUERTOS`, para los
+próximos `COMEX_NAVIERAS_API_DIAS` días:
+
+- Cada recalada en un puerto chileno con zarpe en el rango es una salida. La fecha usa la
+  marca real si existe, si no la estimada y si no la planificada, en hora de Chile. Las
+  recaladas siguientes fuera de Chile son los arribos.
+- La respuesta se guarda como respaldo y la fuente («<naviera> API», origen `api`) pasa por la
+  misma revisión que un PDF. Sin errores se publica sola y reemplaza la versión anterior de esa
+  naviera por API; con errores queda *en revisión*. Si la respuesta es idéntica a la última, no
+  se crea otra versión.
+- Las salidas por API se fusionan con las de los PDF como cualquier otra fuente. Una diferencia
+  de zarpe aparece como discrepancia, y la puntualidad por servicio la cuenta.
+- Una naviera que falla queda en el log y no detiene a las demás. Sin `COMEX_NAVIERAS_API` el
+  comando no hace nada.
+- Configuración: `COMEX_NAVIERAS_API` es un JSON con una conexión por naviera
+  (`nombre`, `url` base terminada en `/v1`, `encabezado` y `clave` de la credencial, y `extra`
+  para otros encabezados). `COMEX_NAVIERAS_API_USUARIO` es el usuario que gestiona Comex
+  comercial y a cuyo nombre se publica.
+
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
 incorporados localmente requieren el catálogo operativo.

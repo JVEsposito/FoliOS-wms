@@ -46,6 +46,15 @@ return [
             'remitentes' => array_values(array_filter(array_map('trim', explode(',', (string) env('COMEX_ITINERARIOS_CORREO_REMITENTES', ''))))),
             'adjuntos_por_correo' => (int) env('COMEX_ITINERARIOS_CORREO_ADJUNTOS', 10),
         ],
+        // Horarios por API de las navieras (DCSA Commercial Schedules). Cada conexión:
+        // {"nombre":"Hapag-Lloyd","url":"https://.../v1","encabezado":"X-API-Key","clave":"…","extra":{}}.
+        'navieras_api' => [
+            'conexiones' => json_decode((string) env('COMEX_NAVIERAS_API', '[]'), true) ?: [],
+            'puertos' => array_values(array_filter(array_map('trim', explode(',', (string) env('COMEX_NAVIERAS_API_PUERTOS', 'CLSAI,CLVAP,CLSVE'))))),
+            'dias' => (int) env('COMEX_NAVIERAS_API_DIAS', 60),
+            // Usuario de FoliOS a cuyo nombre se publican (gestiona Comex comercial).
+            'usuario' => env('COMEX_NAVIERAS_API_USUARIO'),
+        ],
     ],
 
 ];

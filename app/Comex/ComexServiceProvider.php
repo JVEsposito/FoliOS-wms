@@ -2,6 +2,7 @@
 
 namespace App\Comex;
 
+use App\Comex\Console\SincronizarHorariosNavieras;
 use App\Gestion\ModulosGestion;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -22,6 +23,9 @@ class ComexServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([SincronizarHorariosNavieras::class]);
+        }
         $clave = fn (string $grupo, Request $request): string => "comex:{$grupo}:".($request->user()?->getAuthIdentifier() ?? $request->ip());
 
         // Límites con nombre propio: con «throttle:N,M» todas las rutas comparten un contador.
