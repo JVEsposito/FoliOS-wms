@@ -33,6 +33,34 @@ class FuentesItinerario
     /** @return array{fuente: ItinerarioFuente, existente: bool} */
     public function subir(UploadedFile $archivo, User $usuario): array
     {
+        $guardado = $this->guardarArchivo($archivo, $usuario);
+        if ($guardado['existente']) {
+            return $guardado;
+        }
+
+        return ['fuente' => $this->leer($guardado['fuente'], $guardado['fuente']->version, $usuario), 'existente' => false];
+    }
+
+    /**
+     * PDF recibido por correo: se guarda sin leer y la lectura corre en la cola, para que quien
+     * reenvía el correo no espere a Claude. Queda en revisión como cualquier otro.
+     *
+     * @param  array{remitente: string, asunto: ?string, recibido_at: ?string, mensaje_id: ?string}  $correo
+     * @return array{fuente: ItinerarioFuente, existente: bool}
+     */
+    public function recibirPorCorreo(UploadedFile $archivo, User $usuario, array $correo): array
+    {
+        $guardado = $this->guardarArchivo($archivo, $usuario, $correo);
+        if (! $guardado['existente']) {
+            LeerFuenteRecibida::dispatch($guardado['fuente']->id, $usuario->id);
+        }
+
+        return $guardado;
+    }
+
+    /** @return array{fuente: ItinerarioFuente, existente: bool} */
+    private function guardarArchivo(UploadedFile $archivo, User $usuario, ?array $correo = null): array
+    {
         $sha = (string) hash_file('sha256', $archivo->getRealPath());
         $existente = ItinerarioFuente::query()->where('archivo_sha256', $sha)
             ->whereNotIn('estado', [ItinerarioFuente::DESCARTADA, ItinerarioFuente::RETIRADA])->latest()->first();
@@ -53,10 +81,12 @@ class FuentesItinerario
             'archivo_bytes' => (int) $archivo->getSize(),
             'archivo_sha256' => $sha,
             'subido_por_user_id' => $usuario->id,
-            'subido_por_nombre' => mb_substr((string) $usuario->name, 0, 160),
+            'subido_por_nombre' => mb_substr($correo === null ? (string) $usuario->name : 'Correo de '.$correo['remitente'], 0, 160),
+            'origen' => $correo === null ? 'manual' : 'correo',
+            'correo' => $correo,
         ]);
 
-        return ['fuente' => $this->leer($fuente, $fuente->version, $usuario), 'existente' => false];
+        return ['fuente' => $fuente, 'existente' => false];
     }
 
     /** Lee (o vuelve a leer) el PDF con Claude. Reemplaza lo que tenía el borrador. */
@@ -172,6 +202,8 @@ class FuentesItinerario
             'motivo_baja' => $fuente->motivo_baja,
             'reemplazada_por_id' => $fuente->reemplazada_por_id,
             'subido_por' => $fuente->subido_por_nombre,
+            'origen' => $fuente->origen ?? 'manual',
+            'correo' => $fuente->correo,
             'subido_at' => $fuente->created_at?->toIso8601String(),
             'publicado_por' => $fuente->publicado_por_nombre,
             'publicada_at' => $fuente->publicada_at?->toIso8601String(),

@@ -3,6 +3,7 @@
 use App\Comex\Http\Controllers\BookingsController as Bookings;
 use App\Comex\Http\Controllers\CatalogoComercialController as Catalogo;
 use App\Comex\Http\Controllers\ConfiguracionComexController;
+use App\Comex\Http\Controllers\CorreoItinerariosController;
 use App\Comex\Http\Controllers\DocumentosComexController;
 use App\Comex\Http\Controllers\ExpedientesComexController;
 use App\Comex\Http\Controllers\ItinerariosController as Itinerarios;
@@ -13,6 +14,10 @@ use Illuminate\Support\Facades\Route;
  * Comex. Estas rutas leen la operación y escriben solo en la base de Comex; ninguna modifica
  * registros operativos. Ver docs/COMEX.md.
  */
+// Itinerarios reenviados por correo: autentica un token compartido, no una sesión. Sin
+// COMEX_ITINERARIOS_CORREO_TOKEN responde 404.
+Route::post('/comex/itinerarios/correo', CorreoItinerariosController::class)->middleware('throttle:comex-itinerarios-correo');
+
 Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
     // Naves y stacking para el calendario y la pantalla de despacho: solo lectura de la base de
     // itinerarios, visible para quien consulta las cargas aunque no vea Comex comercial.

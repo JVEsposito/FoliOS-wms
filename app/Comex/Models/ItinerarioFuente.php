@@ -40,6 +40,7 @@ class ItinerarioFuente extends Model
             'datos' => 'array',
             'problemas' => 'array',
             'lectura' => 'array',
+            'correo' => 'array',
             'cambios' => 'array',
             'publicado_el' => 'date:Y-m-d',
             'zarpe_desde' => 'date:Y-m-d',

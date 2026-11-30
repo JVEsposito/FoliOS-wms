@@ -206,6 +206,36 @@ la base del cálculo, y el resumen pide el itinerario nuevo antes de reservar. L
 *Servicios* muestra en su nombre cuántos servicios y naves de embarques necesitan un
 itinerario nuevo.
 
+**Itinerarios por correo.** Los PDF que llegan por correo entran solos a *Fuentes PDF* como
+fuentes en revisión: Claude los lee en la cola y alguien los revisa y publica. Nada se publica
+sin revisión. FoliOS no lee el buzón: el servicio que ya recibe el correo llama a
+`POST /api/comex/itinerarios/correo` con el encabezado `X-FoliOS-Token`.
+
+- Configuración (`.env`):
+  - `COMEX_ITINERARIOS_CORREO_TOKEN`: el secreto compartido. Sin él, la ruta responde 404.
+  - `COMEX_ITINERARIOS_CORREO_USUARIO`: el correo de un usuario activo que gestione Comex
+    comercial, a cuyo nombre quedan las fuentes.
+  - `COMEX_ITINERARIOS_CORREO_REMITENTES`: las direcciones o dominios aceptados
+    (`@forwarder.cl,ops@naviera.com`). Vacío acepta cualquiera.
+- Cuerpo: `remitente` (obligatorio), `asunto`, `recibido_at`, `mensaje_id` y los PDF, como
+  archivos `adjuntos[]` (multipart) o como `adjuntos_base64: [{nombre, contenido}]` (JSON).
+  Hasta 10 por correo y 10 MB cada uno. Lo que no es PDF se informa como ignorado; un PDF ya
+  recibido no se duplica.
+- Respuestas: 202 con lo recibido, 200 si todo estaba repetido, 401 si el token no coincide,
+  403 si el remitente no está permitido, 422 si no hay adjuntos y 503 si falta el usuario.
+- Formas de conectarlo:
+  - **Outlook / Microsoft 365:** un flujo de Power Automate «Cuando llega un correo nuevo» con
+    filtro de remitente y adjuntos llama a la acción HTTP con `adjuntos_base64` (el
+    `contentBytes` de cada adjunto).
+  - **Gmail:** un script de Apps Script con disparador cada 10 minutos busca
+    `has:attachment filename:pdf label:itinerarios is:unread`, llama a `UrlFetchApp.fetch` y
+    marca el correo como leído.
+  - **Proveedor de correo entrante** (Mailgun, SendGrid, Postmark): la ruta de entrada
+    reenvía a la URL con el token.
+- La fuente guarda `origen: correo` y el remitente, el asunto y la fecha, y *Fuentes PDF*
+  muestra «Correo de …» como autor. La lectura usa la cola por defecto (`queue:work`); si la IA
+  no está configurada, la fuente queda *sin lectura* con el motivo y se completa a mano.
+
 Los puertos se reconocen con el catálogo marítimo de Oficina. Si falla su lectura, se usan
 los puertos marítimos incluidos con FoliOS y el servidor registra la excepción; los puertos
 incorporados localmente requieren el catálogo operativo.
