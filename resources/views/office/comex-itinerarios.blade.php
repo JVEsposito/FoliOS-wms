@@ -58,10 +58,10 @@
                 <p class="cx-form__nota cx-form__wide">Claude lee el PDF y FoliOS revisa las fechas. Nada se publica hasta que lo revises: la versión nueva de un emisor reemplaza la anterior.</p>
                 <div class="cx-acciones cx-form__wide"><button type="submit" class="primary-button">Subir y leer</button></div>
             </form>
-            <form id="ciManual" class="cx-form cx-itinerario-manual" hidden>
-                <label><span>Registrar a mano, sin PDF</span><input name="emisor" maxlength="80" minlength="2" required placeholder="Quién lo informó: naviera, forwarder o exportadora"></label>
-                <div class="cx-acciones"><button type="submit" class="secondary-button">Crear y completar</button></div>
-            </form>
+            <div id="ciManualAcceso" class="cx-acciones cx-itinerario-manual" hidden>
+                <button type="button" class="secondary-button" data-ci-manual>Registrar una salida a mano</button>
+                <span class="cx-form__nota">Para lo que la naviera, el forwarder o la exportadora confirmó por correo o por teléfono, sin PDF.</span>
+            </div>
             <label class="cx-check"><input type="checkbox" id="ciTodas"><span>Mostrar también reemplazadas, descartadas y retiradas</span></label>
             <div id="ciFuentesLista" class="cx-table-scroll"></div>
             <div id="ciFuentesPaginas" class="cx-acciones"></div>
@@ -90,6 +90,46 @@
             <footer class="cx-dialog__actions" id="ciFuenteAcciones"></footer>
         </form>
     </div>
+</dialog>
+<dialog id="ciManualDialog" class="cx-dialog cx-dialog--ancho" aria-labelledby="ciManualTitulo">
+    <form id="ciManualForm">
+        <header class="cx-dialog__heading"><h2 id="ciManualTitulo">Registrar una salida a mano</h2><button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button></header>
+        <div class="cx-dialog__body">
+            <p class="cx-form__nota">Escribe lo que te confirmaron. Al guardar, FoliOS revisa las fechas y lo publica en la base: aparece en Buscar salidas, en el calendario de despacho y en la pantalla. Si después llega el PDF o la búsqueda en línea, ambas fuentes se comparan.</p>
+            <fieldset class="cx-form">
+                <legend>La nave</legend>
+                <label><span>Nave *</span><input name="nave" maxlength="80" required placeholder="YM SUCCESS"></label>
+                <label><span>Viaje</span><input name="viaje" maxlength="40" placeholder="049W"></label>
+                <label><span>Naviera</span><input name="naviera" maxlength="80" placeholder="Yang Ming"></label>
+                <label><span>Servicio</span><input name="servicio" maxlength="80" placeholder="Si lo informaron"></label>
+            </fieldset>
+            <fieldset class="cx-form">
+                <legend>Salida desde Chile</legend>
+                <label><span>Puerto de salida *</span><select name="puerto_salida" required>
+                    @foreach (\App\Comex\Comercial\ItinerariosPublicos::PUERTOS as $codigo => $nombre)
+                        <option value="{{ $codigo }}">{{ $nombre }} ({{ $codigo }})</option>
+                    @endforeach
+                </select></label>
+                <label><span>Zarpe (ETD) *</span><input name="zarpe" type="date" required></label>
+                <label><span>Recepción abre (stacking)</span><input name="stacking_desde" type="datetime-local"></label>
+                <label><span>Recepción cierra (stacking)</span><input name="stacking_hasta" type="datetime-local"></label>
+                <label><span>Corte documental</span><input name="corte_documental" type="datetime-local"></label>
+                <p class="cx-form__nota cx-form__wide" id="ciManualReferencia"></p>
+            </fieldset>
+            <fieldset class="cx-form">
+                <legend>Destinos y llegada (ETA)</legend>
+                <div id="ciManualDestinos" class="cx-form__wide cx-itinerario-destinos"></div>
+                <div class="cx-acciones cx-form__wide"><button type="button" class="secondary-button" data-ci-manual-destino-agregar>Agregar destino</button></div>
+                <p class="cx-form__nota cx-form__wide">Escribe el puerto como lo conoces (Shanghai, Philadelphia) o su código (CNSHA); FoliOS lo reconoce del catálogo.</p>
+            </fieldset>
+            <div class="cx-form">
+                <label class="cx-form__wide"><span>¿Quién lo informó? *</span><input name="informado_por" maxlength="80" required placeholder="Yang Ming por correo · Acosta y Aguayo por teléfono"></label>
+                <label class="cx-form__wide"><span>Nota</span><input name="nota" maxlength="300" placeholder="Opcional"></label>
+                <p class="form-error cx-form__wide" data-cc-error role="alert"></p>
+            </div>
+        </div>
+        <footer class="cx-dialog__actions"><button type="button" class="secondary-button" data-cc-close>Cancelar</button><button type="submit" class="primary-button">Guardar y publicar</button></footer>
+    </form>
 </dialog>
 <dialog id="ciBaja" class="cx-dialog"><form id="ciBajaForm"><header class="cx-dialog__heading"><h2 id="ciBajaTitulo">Dar de baja</h2><button type="button" data-cc-close class="cx-dialog__close" aria-label="Cerrar">×</button></header><div class="cx-form"><label class="cx-form__wide"><span>Motivo</span><textarea name="motivo" minlength="10" maxlength="1000" required></textarea></label><p class="form-error cx-form__wide" data-cc-error role="alert"></p></div><footer class="cx-dialog__actions"><button type="submit" class="primary-button">Confirmar</button></footer></form></dialog>
 </body></html>

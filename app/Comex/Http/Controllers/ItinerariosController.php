@@ -6,6 +6,7 @@ use App\Comex\Itinerarios\BaseItinerarios;
 use App\Comex\Itinerarios\BusquedaItinerarioEnLinea;
 use App\Comex\Itinerarios\Claves;
 use App\Comex\Itinerarios\FuentesItinerario;
+use App\Comex\Itinerarios\IngresoManualItinerario;
 use App\Comex\Itinerarios\NormalizadorItinerario;
 use App\Comex\Itinerarios\ServiciosItinerario;
 use App\Comex\Models\ItinerarioFuente;
@@ -69,39 +70,75 @@ final class ItinerariosController extends Controller
         return $this->registrarEnLinea($resultado, $fuentes, $request, 'destino-'.Claves::de($destino['nombre']));
     }
 
-    /** Lo encontrado queda como fuente «En línea · …»: se publica si pasa la revisión, si no queda en revisión. */
+    /**
+     * Lo encontrado queda como fuente «En línea · …». Se publica si viene de navieras,
+     * terminales o puertos y pasa la revisión; si viene de páginas de seguimiento de naves o
+     * tiene errores, queda en revisión. La respuesta explica qué páginas se revisaron.
+     */
     private function registrarEnLinea(array $resultado, FuentesItinerario $fuentes, Request $request, string $nombre): JsonResponse
     {
         $salidas = count($resultado['entrada']['salidas']);
+        $diagnostico = [
+            'paginas' => $resultado['respaldo']['paginas'],
+            'nota' => $resultado['respaldo']['nota'],
+            'fuentes_web' => $resultado['respaldo']['fuentes'],
+        ];
         if ($salidas === 0) {
-            return response()->json(['data' => ['salidas' => 0, 'publicada' => false, 'fuente' => null, 'fuentes_web' => $resultado['respaldo']['fuentes'],
-                'mensaje' => 'No se encontraron salidas publicadas en páginas oficiales. Pide el itinerario a la naviera o regístralo a mano.']]);
+            $revisadas = count($resultado['respaldo']['paginas']);
+
+            return response()->json(['data' => [...$diagnostico, 'salidas' => 0, 'publicada' => false, 'fuente' => null,
+                'mensaje' => $revisadas === 0
+                    ? 'La búsqueda no encontró páginas sobre esta consulta. Regístrala a mano con lo que confirme la naviera.'
+                    : sprintf('Se revisaron %d página%s, pero ninguna publica fechas utilizables. Regístrala a mano con lo que confirme la naviera.', $revisadas, $revisadas === 1 ? '' : 's'),
+            ]]);
         }
         $registro = $fuentes->registrarEstructurada($resultado['entrada'], (string) json_encode($resultado['respaldo'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            sprintf('en-linea-%s-%s.json', mb_strtolower($nombre), now()->format('Ymd-Hi')), $request->user(), 'web', 'Búsqueda en línea', $this->modeloBusqueda());
+            sprintf('en-linea-%s-%s.json', mb_strtolower($nombre), now()->format('Ymd-Hi')), $request->user(), 'web', 'Búsqueda en línea', $this->modeloBusqueda(),
+            publicar: $resultado['oficial']);
+        $plural = $salidas === 1 ? '' : 's';
 
-        return response()->json(['data' => [
+        return response()->json(['data' => [...$diagnostico,
             'salidas' => $salidas,
             'publicada' => $registro['publicada'],
             'fuente' => $fuentes->presentar($registro['fuente']),
-            'fuentes_web' => $resultado['respaldo']['fuentes'],
-            'mensaje' => $registro['publicada']
-                ? sprintf('%d salida%s encontrada%s en línea y agregada%s a la base.', $salidas, $salidas === 1 ? '' : 's', $salidas === 1 ? '' : 's', $salidas === 1 ? '' : 's')
-                : 'Lo encontrado tiene datos por revisar: quedó en Fuentes para que lo revises antes de publicarlo.',
+            'mensaje' => match (true) {
+                $registro['publicada'] => sprintf('%d salida%s encontrada%s en páginas de la naviera o del puerto y agregada%s a la base.', $salidas, $plural, $plural, $plural),
+                ! $resultado['oficial'] => sprintf('%d salida%s encontrada%s en páginas de seguimiento de naves: revísala%s y publícala%s en Fuentes.', $salidas, $plural, $plural, $plural === '' ? '' : 's', $plural === '' ? '' : 's'),
+                default => 'Lo encontrado tiene datos por revisar: quedó en Fuentes para que lo revises antes de publicarlo.',
+            },
         ]]);
     }
 
     private function modeloBusqueda(): string
     {
-        return 'web-'.config('asistente.anthropic.modelo');
+        return 'web-'.(config('comex.itinerarios.modelo_en_linea') ?: config('asistente.anthropic.modelo'));
     }
 
-    /** Fuente sin PDF para escribir a mano una salida o un destino que ninguna fuente trae. */
-    public function crearSinArchivo(Request $request, FuentesItinerario $fuentes): JsonResponse
+    /** Salida escrita a mano, campo por campo, con lo que confirmó la naviera o el forwarder. */
+    public function registrarManual(Request $request, IngresoManualItinerario $ingreso): JsonResponse
     {
-        $datos = $request->validate(['emisor' => ['required', 'string', 'min:2', 'max:80']]);
+        $datos = $request->validate([
+            'informado_por' => ['required', 'string', 'min:2', 'max:80'],
+            'nave' => ['required', 'string', 'min:2', 'max:80'],
+            'viaje' => ['nullable', 'string', 'max:40'],
+            'naviera' => ['nullable', 'string', 'max:80'],
+            'servicio' => ['nullable', 'string', 'max:80'],
+            'puerto_salida' => ['required', 'regex:/^CL[A-Z0-9]{3}$/'],
+            'zarpe' => ['required', 'date_format:Y-m-d'],
+            'stacking_desde' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'stacking_hasta' => ['nullable', 'date_format:Y-m-d\TH:i', 'required_with:stacking_desde'],
+            'corte_documental' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'destinos' => ['sometimes', 'array', 'max:12'],
+            'destinos.*.puerto' => ['required', 'string', 'min:2', 'max:80'],
+            'destinos.*.llegada' => ['required', 'date_format:Y-m-d'],
+            'nota' => ['nullable', 'string', 'max:300'],
+        ], [
+            'stacking_hasta.required_with' => 'Indica también cuándo cierra la recepción.',
+            'destinos.*.llegada.required' => 'Indica la fecha de llegada de cada destino.',
+            'destinos.*.puerto.required' => 'Indica el puerto de cada destino.',
+        ]);
 
-        return response()->json(['data' => $fuentes->presentar($fuentes->crearSinArchivo($datos['emisor'], $request->user()))], 201);
+        return response()->json(['data' => $ingreso->registrar($datos, $request->user())], 201);
     }
 
     public function naves(Request $request, BaseItinerarios $base): JsonResponse
