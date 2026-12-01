@@ -33,6 +33,7 @@
             <div id="ciResumen"></div>
             <div id="ciResultados" class="cx-table-scroll"></div>
             <div id="ciProyeccion" class="cx-table-scroll cx-itinerario-proyeccion"></div>
+            <div id="ciEnLinea" class="cx-itinerario-en-linea" hidden></div>
             <p id="ciFuentesVigentes" class="cx-form__nota"></p>
         </section>
 
@@ -46,7 +47,8 @@
             <div id="ciServiciosAviso" class="cx-itinerario-planta" role="status"></div>
             <div id="ciServiciosLista" class="cx-table-scroll"></div>
             <h2 class="cx-itinerario-subtitulo">Naves de los embarques de la planta</h2>
-            <p>Embarques marítimos programados desde hace 7 días y hasta 45 días más, cruzados con las fuentes vigentes.</p>
+            <p>Embarques marítimos programados desde hace 7 días y hasta 45 días más, cruzados con las fuentes vigentes. Las que no tienen itinerario se pueden buscar en línea: Claude revisa las páginas oficiales de navieras, terminales y puertos, y lo encontrado se agrega a la base.</p>
+            <div id="ciPlantaAcciones" class="cx-acciones"></div>
             <div id="ciPlanta" class="cx-table-scroll"></div>
         </section>
 
@@ -55,6 +57,10 @@
                 <label class="cx-form__wide"><span>PDF de itinerario o de stacking</span><input name="archivo" type="file" accept="application/pdf" required></label>
                 <p class="cx-form__nota cx-form__wide">Claude lee el PDF y FoliOS revisa las fechas. Nada se publica hasta que lo revises: la versión nueva de un emisor reemplaza la anterior.</p>
                 <div class="cx-acciones cx-form__wide"><button type="submit" class="primary-button">Subir y leer</button></div>
+            </form>
+            <form id="ciManual" class="cx-form cx-itinerario-manual" hidden>
+                <label><span>Registrar a mano, sin PDF</span><input name="emisor" maxlength="80" minlength="2" required placeholder="Quién lo informó: naviera, forwarder o exportadora"></label>
+                <div class="cx-acciones"><button type="submit" class="secondary-button">Crear y completar</button></div>
             </form>
             <label class="cx-check"><input type="checkbox" id="ciTodas"><span>Mostrar también reemplazadas, descartadas y retiradas</span></label>
             <div id="ciFuentesLista" class="cx-table-scroll"></div>

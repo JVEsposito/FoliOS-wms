@@ -15,6 +15,7 @@ startCommercial(async () => {
     const contexto = await api('/api/comex/comercial/contexto');
     state.gestionar = Boolean(contexto.permisos?.gestionar);
     $('ciUpload').hidden = !state.gestionar;
+    $('ciManual').hidden = !state.gestionar;
     const params = new URLSearchParams(location.search);
     const form = $('ciSearch');
     form.elements.desde.value = params.get('desde') || hoy();
@@ -54,16 +55,50 @@ async function buscar() {
     if (form.elements.puerto.value) params.append('puertos[]', form.elements.puerto.value);
     $('ciSearchStatus').textContent = 'Buscando en los itinerarios publicados…';
     $('ciResumen').replaceChildren(); $('ciResultados').replaceChildren(); $('ciProyeccion').replaceChildren(); $('ciFuentesVigentes').replaceChildren();
+    $('ciEnLinea').hidden = true;
     try {
         const { data } = await api(`${base}/salidas?${params}`);
         if (generation !== state.generation) return;
         mostrarResultados(data);
+        mostrarEnLinea(data, params);
         const hora = new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago' }).format(new Date(data.consultado_at));
         $('ciSearchStatus').textContent = `${data.destino.nombre}${data.destino.unlocode ? ` (${data.destino.unlocode})` : ''} · consulta del ${hora}, hora de Chile.`;
     } catch (error) {
         if (generation === state.generation) $('ciSearchStatus').textContent = error.message;
     }
 }
+/** Si la base trae pocas salidas a ese destino, se ofrece buscarlas en línea o registrarlas a mano. */
+function mostrarEnLinea(data, params) {
+    const pocas = data.salidas.length < 3;
+    $('ciEnLinea').hidden = !(state.gestionar && pocas);
+    if ($('ciEnLinea').hidden) return;
+    $('ciEnLinea').innerHTML = `<p>${data.salidas.length ? 'Pocas salidas publicadas' : 'Ninguna fuente publica salidas'} a <strong>${esc(data.destino.nombre)}</strong> en esas fechas.</p>
+        <div class="cx-acciones">
+            <button type="button" class="primary-button" data-ci-en-linea-destino>Buscar en línea y agregar a la base</button>
+            <button type="button" class="secondary-button" data-ci-manual="${esc(data.destino.nombre)}">Registrar a mano</button>
+        </div>
+        <p class="cx-form__nota">Claude revisa las páginas oficiales de navieras y terminales (puede tardar hasta un minuto). Lo encontrado queda como fuente «En línea» con su enlace, y una búsqueda nueva reemplaza la anterior.</p>`;
+    $('ciEnLinea').querySelector('[data-ci-en-linea-destino]').onclick = (e) => safe(async () => {
+        e.currentTarget.disabled = true;
+        $('ciSearchStatus').textContent = `Buscando en línea salidas a ${data.destino.nombre}…`;
+        const body = { destino: params.get('destino'), desde: params.get('desde'), hasta: params.get('hasta'), puertos: params.getAll('puertos[]') };
+        const r = await api(`${base}/en-linea/destino`, 'POST', body);
+        message(r.data.mensaje);
+        await cargarCobertura();
+        await buscar();
+    });
+}
+
+async function crearManual(emisor) {
+    const r = await api(`${base}/fuentes/sin-archivo`, 'POST', { emisor });
+    message('Completa las salidas y publica la fuente cuando esté lista.');
+    mostrarFuente(r.data);
+}
+document.addEventListener('click', (e) => {
+    const manual = e.target.closest('[data-ci-manual]');
+    if (manual) safe(() => crearManual(`A mano · ${manual.dataset.ciManual}`));
+});
+
 function mostrarResultados(data) {
     const tipos = { clave: 'cx-resumen__clave', alerta: 'cx-resumen__alerta', info: '' };
     $('ciResumen').innerHTML = `<ul class="cx-resumen" aria-label="Resumen de la búsqueda">${data.resumen.map((l) => `<li class="${tipos[l.tipo] || ''}">${esc(l.texto)}</li>`).join('')}</ul>`;
@@ -168,13 +203,60 @@ async function cargarServicios() {
         <td>${extra}</td>
     </tr>`;
     const filasPlanta = [
-        ...faltantes.map((n) => nave(n, '<span class="cx-chip cx-chip--atencion">Sin itinerario</span><small>Ninguna fuente vigente trae esta nave: pide el itinerario.</small>')),
+        ...faltantes.map((n) => nave(n, `<span class="cx-chip cx-chip--atencion">Sin itinerario</span><small>Ninguna fuente vigente trae esta nave.</small>${state.gestionar
+            ? `<span class="cx-acciones"><button type="button" class="secondary-button" data-ci-nave-en-linea="${esc(n.nave)}" data-fecha="${esc(n.primera_fecha)}" data-puerto="${esc(n.puertos[0] || '')}">Buscar en línea</button><button type="button" class="secondary-button" data-ci-manual="${esc(n.nave)}">Registrar a mano</button></span>` : ''}`)),
         ...data.planta.confirmadas.map((n) => nave(n, `<span class="cx-chip cx-chip--ok">Confirmada</span><small>Zarpe ${esc(fecha(n.zarpe))} desde ${esc(n.puerto_salida)}${n.servicio ? ` · ${esc(n.servicio)}` : ''}</small>`)),
     ].join('');
+    $('ciPlantaAcciones').innerHTML = state.gestionar && faltantes.length > 1
+        ? `<button type="button" class="primary-button" data-ci-naves-en-linea>Buscar en línea las ${faltantes.length} naves sin itinerario</button>` : '';
     $('ciPlanta').innerHTML = filasPlanta ? table(['Nave', 'Embarques', 'Programados', 'Itinerario'], filasPlanta) : '<p>No hay embarques marítimos con nave asignada en esas fechas.</p>';
 }
 
+/** Busca una nave en línea; con 429 espera y reintenta una vez (el límite es por minuto). */
+async function buscarNaveEnLinea(boton) {
+    const body = { nave: boton.dataset.ciNaveEnLinea, fecha: boton.dataset.fecha, puerto: boton.dataset.puerto || null };
+    boton.disabled = true; boton.textContent = 'Buscando…';
+    try {
+        return (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+    } catch (error) {
+        if (error.status !== 429) throw error;
+        boton.textContent = 'Esperando turno…';
+        await new Promise((resolve) => { setTimeout(resolve, 20_000); });
+        return (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+    }
+}
+$('ciPlanta').onclick = (e) => {
+    const boton = e.target.closest('[data-ci-nave-en-linea]');
+    if (!boton) return;
+    safe(async () => {
+        const r = await buscarNaveEnLinea(boton);
+        message(`${boton.dataset.ciNaveEnLinea}: ${r.mensaje}`);
+        await cargarServicios();
+    });
+};
+$('ciPlantaAcciones').onclick = (e) => {
+    const todas = e.target.closest('[data-ci-naves-en-linea]');
+    if (!todas) return;
+    safe(async () => {
+        todas.disabled = true;
+        const botones = [...$('ciPlanta').querySelectorAll('[data-ci-nave-en-linea]')];
+        const resultados = [];
+        for (const [i, boton] of botones.entries()) {
+            message(`Buscando en línea ${i + 1} de ${botones.length}: ${boton.dataset.ciNaveEnLinea}…`);
+            try {
+                const r = await buscarNaveEnLinea(boton);
+                resultados.push(`${boton.dataset.ciNaveEnLinea}: ${r.salidas ? (r.publicada ? 'agregada' : 'en revisión') : 'sin datos'}`);
+            } catch (error) {
+                resultados.push(`${boton.dataset.ciNaveEnLinea}: ${error.message}`);
+            }
+        }
+        message(resultados.join(' · '));
+        await cargarServicios();
+    });
+};
+
 // ---------- Fuentes ----------
+$('ciManual').onsubmit = (e) => { e.preventDefault(); safe(() => crearManual(e.currentTarget.elements.emisor.value.trim())); };
 $('ciTodas').onchange = () => safe(cargarFuentes);
 async function cargarFuentes(page = 1) {
     const { data } = await api(`${base}/fuentes?${new URLSearchParams({ estado: $('ciTodas').checked ? 'todas' : 'vigentes', page })}`);
@@ -230,12 +312,12 @@ function mostrarFuente(f) {
     const acciones = [];
     if (editable) {
         acciones.push('<button type="button" class="secondary-button" data-ci-accion="agregar">Agregar salida</button>');
-        acciones.push('<button type="button" class="secondary-button" data-ci-accion="leer">Volver a leer con IA</button>');
+        if (!['sin_pdf', 'web', 'api'].includes(f.origen)) acciones.push('<button type="button" class="secondary-button" data-ci-accion="leer">Volver a leer con IA</button>');
         acciones.push('<button type="button" class="secondary-button" data-ci-accion="guardar">Guardar revisión</button>');
         if (f.estado === 'borrador') acciones.push('<button type="button" class="primary-button" data-ci-accion="publicar">Publicar</button>');
     }
     if (state.gestionar && ['borrador', 'sin_lectura', 'publicada'].includes(f.estado)) acciones.push(`<button type="button" class="secondary-button" data-ci-accion="baja">${f.estado === 'publicada' ? 'Retirar' : 'Descartar'}</button>`);
-    acciones.push('<button type="button" class="secondary-button" data-ci-accion="pdf">Descargar PDF</button>');
+    acciones.push(`<button type="button" class="secondary-button" data-ci-accion="pdf">${['sin_pdf', 'web', 'api'].includes(f.origen) ? 'Descargar respaldo' : 'Descargar PDF'}</button>`);
     $('ciFuenteAcciones').innerHTML = acciones.join('');
     open('ciFuente');
 }
