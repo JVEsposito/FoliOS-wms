@@ -24,7 +24,7 @@ export async function api(path, method = 'GET', data) {
     catch { throw new Error('No fue posible conectar. Reintente la misma solicitud.'); }
     const body = await r.json().catch(() => ({}));
     if (r.status === 401) { clear(); throw new Error('Ingrese nuevamente para continuar.'); }
-    if (!r.ok) throw new Error(Object.values(body.errors || {}).flat()[0] || body.message || 'No fue posible completar la operación.');
+    if (!r.ok) throw Object.assign(new Error(Object.values(body.errors || {}).flat()[0] || body.message || 'No fue posible completar la operación.'), { status: r.status });
     return body;
 }
 function clear() { localStorage.removeItem(keys.token); localStorage.removeItem(keys.identity); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); $('officeApp').classList.add('is-hidden'); $('officeAccess').classList.remove('is-hidden'); }

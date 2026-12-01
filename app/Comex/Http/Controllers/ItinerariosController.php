@@ -3,6 +3,8 @@
 namespace App\Comex\Http\Controllers;
 
 use App\Comex\Itinerarios\BaseItinerarios;
+use App\Comex\Itinerarios\BusquedaItinerarioEnLinea;
+use App\Comex\Itinerarios\Claves;
 use App\Comex\Itinerarios\FuentesItinerario;
 use App\Comex\Itinerarios\NormalizadorItinerario;
 use App\Comex\Itinerarios\ServiciosItinerario;
@@ -33,6 +35,73 @@ final class ItinerariosController extends Controller
 
         return response()->json(['data' => $base->buscar($base->destino($datos['destino']), $datos['desde'], $datos['hasta'],
             $datos['puertos'] ?? [], CarbonImmutable::now('America/Santiago'))]);
+    }
+
+    /** Busca en línea una nave de la planta sin itinerario y la agrega a la base. */
+    public function buscarNaveEnLinea(Request $request, BusquedaItinerarioEnLinea $busqueda, FuentesItinerario $fuentes): JsonResponse
+    {
+        $datos = $request->validate([
+            'nave' => ['required', 'string', 'min:3', 'max:80'],
+            'puerto' => ['nullable', 'regex:/^CL[A-Z0-9]{3}$/'],
+            'fecha' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $resultado = $busqueda->nave($datos['nave'], $datos['puerto'] ?? null, $datos['fecha'], $request->user());
+
+        return $this->registrarEnLinea($resultado, $fuentes, $request, 'nave-'.Claves::de($datos['nave']));
+    }
+
+    /** Busca en línea salidas a un destino que la base no tiene y las agrega. */
+    public function buscarDestinoEnLinea(Request $request, BaseItinerarios $base, BusquedaItinerarioEnLinea $busqueda, FuentesItinerario $fuentes): JsonResponse
+    {
+        $datos = $request->validate([
+            'destino' => ['required', 'string', 'max:100'],
+            'desde' => ['required', 'date_format:Y-m-d'],
+            'hasta' => ['required', 'date_format:Y-m-d', 'after_or_equal:desde'],
+            'puertos' => ['sometimes', 'array', 'list', 'max:10'],
+            'puertos.*' => ['required', 'distinct', 'regex:/^CL[A-Z0-9]{3}$/'],
+        ]);
+        if (CarbonImmutable::parse($datos['hasta'])->isAfter(CarbonImmutable::parse($datos['desde'])->addDays(62))) {
+            throw ValidationException::withMessages(['hasta' => 'La búsqueda en línea cubre hasta 63 días.']);
+        }
+        $destino = $base->destino($datos['destino']);
+        $resultado = $busqueda->destino(['nombre' => $destino['nombre'], 'unlocode' => $destino['unlocode']], $datos['desde'], $datos['hasta'], $datos['puertos'] ?? [], $request->user());
+
+        return $this->registrarEnLinea($resultado, $fuentes, $request, 'destino-'.Claves::de($destino['nombre']));
+    }
+
+    /** Lo encontrado queda como fuente «En línea · …»: se publica si pasa la revisión, si no queda en revisión. */
+    private function registrarEnLinea(array $resultado, FuentesItinerario $fuentes, Request $request, string $nombre): JsonResponse
+    {
+        $salidas = count($resultado['entrada']['salidas']);
+        if ($salidas === 0) {
+            return response()->json(['data' => ['salidas' => 0, 'publicada' => false, 'fuente' => null, 'fuentes_web' => $resultado['respaldo']['fuentes'],
+                'mensaje' => 'No se encontraron salidas publicadas en páginas oficiales. Pide el itinerario a la naviera o regístralo a mano.']]);
+        }
+        $registro = $fuentes->registrarEstructurada($resultado['entrada'], (string) json_encode($resultado['respaldo'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            sprintf('en-linea-%s-%s.json', mb_strtolower($nombre), now()->format('Ymd-Hi')), $request->user(), 'web', 'Búsqueda en línea', $this->modeloBusqueda());
+
+        return response()->json(['data' => [
+            'salidas' => $salidas,
+            'publicada' => $registro['publicada'],
+            'fuente' => $fuentes->presentar($registro['fuente']),
+            'fuentes_web' => $resultado['respaldo']['fuentes'],
+            'mensaje' => $registro['publicada']
+                ? sprintf('%d salida%s encontrada%s en línea y agregada%s a la base.', $salidas, $salidas === 1 ? '' : 's', $salidas === 1 ? '' : 's', $salidas === 1 ? '' : 's')
+                : 'Lo encontrado tiene datos por revisar: quedó en Fuentes para que lo revises antes de publicarlo.',
+        ]]);
+    }
+
+    private function modeloBusqueda(): string
+    {
+        return 'web-'.config('asistente.anthropic.modelo');
+    }
+
+    /** Fuente sin PDF para escribir a mano una salida o un destino que ninguna fuente trae. */
+    public function crearSinArchivo(Request $request, FuentesItinerario $fuentes): JsonResponse
+    {
+        $datos = $request->validate(['emisor' => ['required', 'string', 'min:2', 'max:80']]);
+
+        return response()->json(['data' => $fuentes->presentar($fuentes->crearSinArchivo($datos['emisor'], $request->user()))], 201);
     }
 
     public function naves(Request $request, BaseItinerarios $base): JsonResponse

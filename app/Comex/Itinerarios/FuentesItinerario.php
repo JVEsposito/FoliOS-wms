@@ -58,14 +58,51 @@ class FuentesItinerario
         return $guardado;
     }
 
+    /** Horarios recibidos por API de una naviera (DCSA). Ver registrarEstructurada(). */
+    public function registrarDesdeApi(array $entrada, string $respaldo, string $nombreArchivo, User $usuario): array
+    {
+        return $this->registrarEstructurada($entrada, $respaldo, $nombreArchivo, $usuario, 'api', 'Sincronización por API', 'api-dcsa');
+    }
+
     /**
-     * Horarios recibidos por API: se guarda la respuesta como archivo de respaldo, pasan por la
-     * misma revisión que un PDF y, si no hay errores, se publican y reemplazan la versión
-     * anterior de esa naviera. Con errores quedan en revisión para que alguien los mire.
+     * Salida nueva escrita a mano, sin PDF: queda en revisión y vacía para completarla en el
+     * mismo editor de las fuentes leídas. Sirve para establecer un destino o una nave que
+     * ninguna fuente trae (por ejemplo, lo que confirmó la naviera por teléfono o correo).
+     */
+    public function crearSinArchivo(string $emisor, User $usuario): ItinerarioFuente
+    {
+        $id = (string) Str::uuid();
+        $ruta = self::DIRECTORIO.'/'.$id.'.json';
+        $respaldo = (string) json_encode(['ingreso' => 'manual', 'emisor' => $emisor, 'creado_por' => $usuario->name, 'creado_at' => now()->toIso8601String()], JSON_UNESCAPED_UNICODE);
+        if (! Storage::disk('local')->put($ruta, $respaldo)) {
+            throw new DomainException('No se pudo crear la fuente.');
+        }
+        $normal = $this->normalizador->normalizar(['emisor' => $emisor, 'tipo' => 'itinerario', 'publicado_el' => now('America/Santiago')->toDateString(), 'salidas' => []]);
+
+        return ItinerarioFuente::query()->create([
+            ...$this->campos($normal),
+            'id' => $id,
+            'estado' => ItinerarioFuente::BORRADOR,
+            'version' => 1,
+            'origen' => 'sin_pdf',
+            'archivo_ruta' => $ruta,
+            'archivo_nombre' => 'ingreso-manual.json',
+            'archivo_bytes' => strlen($respaldo),
+            'archivo_sha256' => hash('sha256', $id.$respaldo),
+            'subido_por_user_id' => $usuario->id,
+            'subido_por_nombre' => mb_substr((string) $usuario->name, 0, 160),
+            'lectura' => ['modelo' => 'manual', 'duracion_ms' => 0, 'leido_at' => now()->toIso8601String(), 'error' => null],
+        ]);
+    }
+
+    /**
+     * Horarios ya estructurados (API de naviera o búsqueda en línea): se guarda la respuesta
+     * como respaldo, pasan por la misma revisión que un PDF y, sin errores, se publican y
+     * reemplazan la versión anterior del mismo emisor y origen. Con errores quedan en revisión.
      *
      * @return array{fuente: ItinerarioFuente, existente: bool, publicada: bool}
      */
-    public function registrarDesdeApi(array $entrada, string $respaldo, string $nombreArchivo, User $usuario): array
+    public function registrarEstructurada(array $entrada, string $respaldo, string $nombreArchivo, User $usuario, string $origen, string $autor, string $modelo): array
     {
         $sha = hash('sha256', $respaldo);
         $existente = ItinerarioFuente::query()->where('archivo_sha256', $sha)
@@ -76,7 +113,7 @@ class FuentesItinerario
         $id = (string) Str::uuid();
         $ruta = self::DIRECTORIO.'/'.$id.'.json';
         if (! Storage::disk('local')->put($ruta, $respaldo)) {
-            throw new DomainException('No se pudo guardar la respuesta de la naviera.');
+            throw new DomainException('No se pudo guardar la respuesta recibida.');
         }
         $normal = $this->normalizador->normalizar($entrada);
         $fuente = ItinerarioFuente::query()->create([
@@ -84,24 +121,24 @@ class FuentesItinerario
             'id' => $id,
             'estado' => ItinerarioFuente::BORRADOR,
             'version' => 1,
-            'origen' => 'api',
+            'origen' => $origen,
             'archivo_ruta' => $ruta,
             'archivo_nombre' => mb_substr($nombreArchivo, 0, 255),
             'archivo_bytes' => strlen($respaldo),
             'archivo_sha256' => $sha,
             'subido_por_user_id' => $usuario->id,
-            'subido_por_nombre' => 'Sincronización por API',
-            'lectura' => ['modelo' => 'api-dcsa', 'duracion_ms' => 0, 'leido_at' => now()->toIso8601String(), 'error' => null],
+            'subido_por_nombre' => mb_substr($autor, 0, 160),
+            'lectura' => ['modelo' => $modelo, 'duracion_ms' => 0, 'leido_at' => now()->toIso8601String(), 'error' => null],
         ]);
         if (collect($normal['problemas'])->contains('nivel', 'error') || $normal['datos']['salidas'] === []) {
             return ['fuente' => $fuente, 'existente' => false, 'publicada' => false];
         }
 
         $publicada = $this->publicar($fuente, $fuente->version, $usuario);
-        // La respuesta de la API cubre toda la ventana consultada: reemplaza cualquier versión
-        // anterior de esa naviera por API, aunque sus zarpes ya no se crucen.
-        $this->esquema->transaccion(function () use ($publicada): void {
-            $anteriores = ItinerarioFuente::query()->where('origen', 'api')->where('emisor_clave', $publicada->emisor_clave)
+        // La respuesta cubre toda la consulta: reemplaza cualquier versión anterior del mismo
+        // emisor y origen, aunque sus zarpes ya no se crucen.
+        $this->esquema->transaccion(function () use ($publicada, $origen): void {
+            $anteriores = ItinerarioFuente::query()->where('origen', $origen)->where('emisor_clave', $publicada->emisor_clave)
                 ->where('estado', ItinerarioFuente::PUBLICADA)->whereKeyNot($publicada->id)->lockForUpdate()->get();
             foreach ($anteriores as $anterior) {
                 $anterior->update(['estado' => ItinerarioFuente::REEMPLAZADA, 'reemplazada_por_id' => $publicada->id, 'version' => $anterior->version + 1]);

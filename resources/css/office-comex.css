@@ -1157,3 +1157,7 @@ button.cx-kpi:focus-visible,
 .cx-itinerario-proyeccion > p { margin: 0 0 8px; color: var(--text-secondary); }
 .cx-proyectada td { font-style: italic; }
 .cx-proyectada .cx-chip { font-style: normal; }
+.cx-itinerario-en-linea { margin: 14px 0; padding: 12px 14px; border: 1px dashed var(--corporate-blue, #2e7dd6); border-radius: var(--radius-control, 8px); }
+.cx-itinerario-en-linea > p { margin: 0 0 8px; }
+.cx-itinerario-manual { margin-bottom: 12px; }
+#ciPlanta td .cx-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

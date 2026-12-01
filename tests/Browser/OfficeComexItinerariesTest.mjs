@@ -53,6 +53,10 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
                     resumen: [{ tipo: 'clave', texto: '1 salida con arribo a Shanghái entre el 29-nov y el 19-dic.' }, { tipo: 'alerta', texto: 'OOCL CHANCAY todavía recibe carga, pero el corte documental «China» venció el sáb 28-nov 21:00.' }],
                     salidas: [salida], proyectadas: [{ servicio: 'Asia Express', navieras: ['ONE'], puerto_salida: 'CLSAI', puerto_salida_nombre: 'San Antonio', zarpe: '2026-12-16', llegada: '2027-01-13', transito_dias: 28, cadencia_dias: 7, base: 'Patrón semanal de 3 salidas publicadas; último zarpe publicado el 09-dic.', estimada: true }] } };
             }
+            if (path.endsWith('/itinerarios/en-linea/nave') || path.endsWith('/itinerarios/en-linea/destino')) {
+                writes.push({ path, method: 'POST', body: req.postDataJSON() });
+                json = { data: { salidas: 1, publicada: true, fuente: null, fuentes_web: [], mensaje: '1 salida encontrada en línea y agregada a la base.' } };
+            }
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'GET') json = { data: { data: [fuente], current_page: 1, last_page: 1 } };
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'POST') { writes.push({ path, method: 'POST', archivo: req.postData()?.includes('cuadro.pdf') }); json = { data: fuente, existente: false }; return route.fulfill({ status: 201, json }); }
             if (path.endsWith('/itinerarios/fuentes/f9') && req.method() === 'PUT') {
@@ -75,6 +79,9 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         await page.locator('#ciResultados').getByText('Extra late abierto hasta el dom 29-nov 15:00.').waitFor();
         await page.locator('#ciResultados').getByText('China: 28-11-2026 21:00 · vencido').waitFor();
         await page.locator('#ciResultados').getByText('1 diferencia entre fuentes').waitFor();
+        // Con pocas salidas publicadas se ofrece buscarlas en línea o registrarlas a mano.
+        await page.locator('#ciEnLinea [data-ci-en-linea-destino]').waitFor();
+        assert.equal(await page.locator('#ciEnLinea [data-ci-manual]').count(), 1);
         await page.locator('#ciProyeccion').getByText('Zarpe estimado 16-12-2026').waitFor();
         await page.locator('#ciProyeccion').getByText('Patrón semanal de 3 salidas publicadas; último zarpe publicado el 09-dic.').waitFor();
         assert.equal(await page.locator('#ciTabServicios').textContent(), 'Servicios (2 por pedir)');
@@ -84,7 +91,10 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         await page.locator('#ciServiciosLista').getByText('75 % a tiempo').waitFor();
         await page.locator('#ciServiciosLista').getByText('YM SUCCESS 041W: 20-11-2026 → 24-11-2026 (+4 días)').waitFor();
         await page.locator('#ciServiciosLista').getByText('Pide el itinerario nuevo a OPERADOR UNO.', { exact: false }).waitFor();
-        await page.locator('#ciPlanta').getByText('Ninguna fuente vigente trae esta nave: pide el itinerario.').waitFor();
+        await page.locator('#ciPlanta').getByText('Ninguna fuente vigente trae esta nave.').waitFor();
+        await page.locator('#ciPlanta [data-ci-nave-en-linea="NAVE FANTASMA"]').click();
+        await page.locator('#ccMessage').getByText('NAVE FANTASMA: 1 salida encontrada en línea y agregada a la base.').waitFor();
+        assert.deepEqual(writes.find((w) => w.path.endsWith('/en-linea/nave')).body, { nave: 'NAVE FANTASMA', fecha: '2026-12-06', puerto: 'CLVAP' });
         await page.locator('#ciPlanta').getByText('Zarpe 05-12-2026 desde CLSAI · Asia Express').waitFor();
 
         await page.getByRole('tab', { name: 'Fuentes PDF' }).click();
@@ -100,7 +110,7 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         assert.equal(put.body.datos.salidas[0].zarpe, '2027-01-06');
         assert.deepEqual(put.body.datos.salidas[0].arribos, [{ puerto: 'Hong Kong', unlocode: 'HKHKG', llegada: '2027-02-01', transito_dias: 26 }]);
         assert.deepEqual(writes.find((w) => w.path.endsWith('/publicar')).body, { version: 3 });
-        assert.equal(writes[0].archivo, true);
+        assert.equal(writes.find((w) => 'archivo' in w).archivo, true);
         assert.deepEqual(errors, []);
         await context.close();
     } finally { await browser.close(); }

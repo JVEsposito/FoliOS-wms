@@ -236,6 +236,34 @@ sin revisión. FoliOS no lee el buzón: el servicio que ya recibe el correo llam
   muestra «Correo de …» como autor. La lectura usa la cola por defecto (`queue:work`); si la IA
   no está configurada, la fuente queda *sin lectura* con el motivo y se completa a mano.
 
+**Búsqueda en línea y registro a mano.** Sirven para lo que ninguna fuente trae: una nave que
+la planta está cargando o un destino nuevo.
+
+- *Servicios → Naves de los embarques de la planta*: cada nave «Sin itinerario» tiene
+  **Buscar en línea** (`POST /api/comex/comercial/itinerarios/en-linea/nave` con `nave`,
+  `fecha` y `puerto`). También hay un botón para buscar todas en orden.
+- *Buscar salidas*: cuando la base trae menos de 3 salidas al destino, se ofrece **Buscar en
+  línea y agregar a la base** (`…/en-linea/destino`, rango de hasta 63 días).
+- **Cómo busca:** Claude consulta con `web_search` solo páginas de navieras, terminales y puertos
+  chilenos (lista en `BusquedaItinerarioEnLinea::DOMINIOS`). Pide zarpe, viaje, servicio,
+  stacking, corte documental y ETA a los puertos siguientes.
+- **Validación:** una fila se acepta solo si su URL es un resultado de la búsqueda en uno de esos
+  dominios y si trae nave, zarpe válido y puerto chileno. Los arribos sin fecha válida se
+  descartan.
+- **Cómo se guarda:**
+  - lo encontrado queda como fuente «En línea · <nave o destino>» (origen `web`), con el
+    respaldo JSON de la consulta y la URL de cada fila en sus notas;
+  - sin errores se publica; con errores queda en revisión;
+  - una búsqueda nueva de la misma nave o destino reemplaza la anterior;
+  - las fuentes en línea se fusionan con las de los PDF, y una diferencia aparece como
+    discrepancia.
+- **Costo:** cada búsqueda reserva US$0,08 del tope mensual de Claude
+  (`buscar_itinerario_en_linea`, fuera del límite diario). Se guarda en caché por 30 minutos y
+  el límite es de 4 búsquedas por minuto.
+- **Registrar a mano** (*Fuentes PDF*, o desde una nave o destino sin datos): crea una fuente sin
+  PDF (origen `sin_pdf`) en revisión, vacía, para completarla en el mismo editor y publicarla.
+  Sirve para lo que la naviera confirmó por correo o por teléfono.
+
 **Horarios por API de las navieras.** Las navieras adheridas al estándar DCSA Commercial
 Schedules 1.0 (Maersk, MSC, CMA CGM, Hapag-Lloyd, ONE, Evergreen, Yang Ming, HMM, ZIM, PIL)
 publican sus horarios por API con credenciales que entrega cada una a sus clientes.
