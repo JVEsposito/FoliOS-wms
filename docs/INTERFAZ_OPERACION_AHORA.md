@@ -67,16 +67,48 @@ lee la base de itinerarios con el mismo permiso de cargas y sin abrir Comex come
 Comex no responde, el calendario sigue con embarques y cargas y lo indica.
 
 La **Pantalla de despacho** (`/oficina/frigorifico/despacho/pantalla`) es la vista para un
-televisor horizontal de oficina: cargas de hoy y cargas en curso, hora programada y hora de
-llegada del camión, andén, carguío en celdas de pallets, estado, alertas de hoy a pasado
-mañana (incluidas incidencias abiertas y salidas restringidas por SAG) y próximos zarpes. Se
-refresca cada 15 s, rota páginas de 8 cargas cada 15 s, muestra la hora y «actualizado hace…»,
-y se marca en rojo si pasa más de un minuto sin datos nuevos. En **modo pantalla** oculta el
-menú y pasa a pantalla completa; el botón aparece al pasar el cursor y `Esc` sale. El perfil
-de acceso **Pantalla de despacho** (`PANTALLA_DESPACHO`, rol consulta, solo módulo de
-despacho) entra directo a esta vista y en modo pantalla; para retirar un equipo basta con
-desactivar su usuario o cerrar su sesión desde Accesos. `?pantalla=1` o `?pantalla=0` fuerzan
-el modo en cualquier usuario.
+televisor horizontal de oficina:
+
+- **Cargas del día:** una fila por embarque de hoy y por carga en curso sin embarque de hoy.
+  Cada fila muestra:
+  - hora programada y lo real (llegada del camión e inicio y término del carguío);
+  - embarque, cliente y CAR;
+  - destino y país, y booking;
+  - nave con zarpe y hasta cuándo recibe el puerto;
+  - contenedor, patente y transportista;
+  - andén, carguío en celdas de pallets y estado (las despachadas con su hora de salida).
+- **Datos de cargas ya cerradas:** el resumen de despacho solo trae las cargas activas, así
+  que de las cerradas se informan los pallets despachados y la última presencia en andén.
+- **Origen de los datos que faltan en el embarque:** la nave, el contenedor, la patente y el
+  transportista se toman de la planilla de control de despacho o del cierre de la carga.
+- **Próximos días:** debajo, los embarques de los 3 días siguientes. Si no caben, las páginas
+  de 10 filas rotan cada 15 s.
+- **Panel lateral:**
+  - alertas de hoy a pasado mañana, incluidas incidencias abiertas y salidas restringidas por
+    SAG;
+  - **naves de nuestros embarques** desde hoy, estén o no en los itinerarios, con zarpe,
+    cierre de recepción, clientes, pallets y cuántos embarques ya salieron;
+  - otros zarpes publicados.
+- **Actualización:** se refresca cada 15 s y muestra la hora y «actualizado hace…». Se marca
+  en rojo si pasa más de un minuto sin datos nuevos.
+- **Modo pantalla:** oculta el menú y pasa a pantalla completa. El botón aparece al pasar el
+  cursor y `Esc` sale. `?pantalla=1` o `?pantalla=0` fuerzan el modo en cualquier usuario.
+- **Perfil de acceso:** **Pantalla de despacho** (`PANTALLA_DESPACHO`, rol consulta, solo
+  módulo de despacho) entra directo a esta vista y en modo pantalla. Para retirar un equipo,
+  basta con desactivar su usuario o cerrar su sesión desde Accesos.
+
+**Completar datos faltantes en el Calendario de embarques.** Cuando la carga de un embarque
+ya inició o cerró, el embarque es de solo lectura. Aun así, quien gestiona cargas puede usar
+*Completar datos faltantes* (`POST /api/embarques/{embarque}/completar` con
+`version_esperada`):
+
+- Se habilitan solo los campos vacíos de transporte (nave, naviera, puerto de embarque,
+  contenedor, sello, patentes y documentos) y de documentos de cada instructivo (recibidor,
+  puerto destino, booking, SPS, DUS, planilla y sello SAG).
+- Un dato ya registrado no se cambia desde ahí: si llega igual se ignora, y si llega distinto
+  se rechaza y se indica corregirlo desde Cargas.
+- Fechas, cliente, pallets y destinos siguen las reglas de Cargas.
+- El embarque sube de versión y el cambio queda en el log con los campos completados.
 
 ## Contrato visual
 

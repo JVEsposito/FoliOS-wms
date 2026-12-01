@@ -116,3 +116,6 @@
 .shipment-vessel-hint:empty {
     display: none;
 }
+
+/* Completar datos faltantes: solo los campos vacíos quedan abiertos y se destacan. */
+#shipmentDialog [data-completing="true"] { border-color: var(--corporate-blue); box-shadow: 0 0 0 2px var(--corporate-blue-soft, rgba(46, 125, 214, 0.25)); }

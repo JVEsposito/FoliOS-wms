@@ -10,6 +10,8 @@ use App\Models\PerfilAcceso;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -64,6 +66,27 @@ class TableroDespachoTest extends TestCase
         Embarque::query()->findOrFail($embarqueId)->update(['hora_programada' => '19:30:00']);
         $this->actingAs($despachador, 'sanctum')->withHeader('If-None-Match', $etag)
             ->getJson('/api/despacho/tablero')->assertOk()->assertJsonPath('embarques.0.hora', '19:30');
+
+        // Con la carga cerrada, el tablero sigue informando sus datos y toma la nave y el
+        // contenedor de la planilla de control de despacho si el embarque no los tiene.
+        Carga::query()->findOrFail($cargaId)->update(['estado' => 'cerrada', 'cerrada_at' => now(), 'patente' => 'ZZ9988']);
+        Embarque::query()->findOrFail($embarqueId)->update(['nave_vuelo' => null]);
+        DB::table('controles_despacho')->insert([
+            'id' => (string) Str::uuid(), 'temporada_id' => Embarque::query()->findOrFail($embarqueId)->temporada_id, 'carga_id' => $cargaId,
+            'estado' => 'borrador', 'version' => 1, 'operacion_inicio_id' => (string) Str::uuid(), 'iniciado_por_user_id' => $despachador->id, 'iniciado_at' => now(),
+            'encabezado' => json_encode(['nave' => 'LIMA EXPRESS', 'contenedor' => 'HLXU7654321', 'hora_inicio' => '17:10', 'hora_termino' => '18:05']),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs($despachador, 'sanctum')->getJson('/api/despacho/tablero')->assertOk()
+            ->assertJsonPath('embarques.0.nave', 'LIMA EXPRESS')
+            ->assertJsonPath('embarques.0.contenedor', 'HLXU7654321')
+            ->assertJsonPath('embarques.0.patente', 'ZZ9988')
+            ->assertJsonPath('embarques.0.carga.estado', 'cerrada')
+            ->assertJsonPath('embarques.0.carga.inicio_carguio', '17:10')
+            ->assertJsonPath('embarques.0.carga.termino_carguio', '18:05')
+            ->assertJsonPath('embarques.0.carga.pallets', 0)
+            ->assertJsonPath('embarques.0.carga.salida_at', now()->toAtomString())
+            ->assertJsonCount(0, 'cargas');
 
         $this->actingAs($despachador, 'sanctum')->getJson('/api/despacho/tablero?desde=2026-08-01&hasta=2026-09-10')
             ->assertUnprocessable()->assertJsonValidationErrors('hasta');

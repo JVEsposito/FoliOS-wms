@@ -60,7 +60,7 @@
                 <div class="dispatch-screen__grid">
                     <section class="dispatch-screen__loads" aria-labelledby="dispatchScreenLoadsTitle">
                         <header><h2 id="dispatchScreenLoadsTitle">Cargas del día</h2><span id="dispatchScreenPage" aria-live="off"></span></header>
-                        <div class="dispatch-screen__head" aria-hidden="true"><span>Hora</span><span>Embarque · cliente</span><span>Nave · stacking</span><span>Andén</span><span>Carguío</span><span>Estado</span></div>
+                        <div class="dispatch-screen__head" aria-hidden="true"><span>Hora</span><span>Embarque · cliente</span><span>Destino</span><span>Nave · stacking</span><span>Contenedor · camión</span><span>Andén</span><span>Carguío</span><span>Estado</span></div>
                         <ol class="dispatch-screen__rows" id="dispatchScreenRows" aria-live="off"></ol>
                     </section>
                     <aside class="dispatch-screen__side">
@@ -68,9 +68,11 @@
                             <h2 id="dispatchScreenAlertsTitle">Alertas</h2>
                             <ul id="dispatchScreenAlerts"></ul>
                         </section>
-                        <section class="dispatch-screen__sailings" aria-labelledby="dispatchScreenSailingsTitle">
-                            <h2 id="dispatchScreenSailingsTitle">Próximos zarpes</h2>
-                            <ul id="dispatchScreenSailings"></ul>
+                        <section class="dispatch-screen__sailings" aria-labelledby="dispatchScreenOurTitle">
+                            <h2 id="dispatchScreenOurTitle">Naves de nuestros embarques</h2>
+                            <ul id="dispatchScreenOurVessels"></ul>
+                            <h3 id="dispatchScreenSailingsTitle">Otros zarpes</h3>
+                            <ul id="dispatchScreenSailings" aria-labelledby="dispatchScreenSailingsTitle"></ul>
                             <p class="dispatch-screen__note" id="dispatchScreenVesselsNote"></p>
                         </section>
                     </aside>

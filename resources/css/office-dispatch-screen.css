@@ -14,7 +14,7 @@
     --screen-ok: #5fd68a;
     --screen-warn: #ffc65c;
     --screen-crit: #ff6b6b;
-    --screen-size: clamp(14px, 0.95vw, 40px);
+    --screen-size: clamp(13px, 0.86vw, 36px);
     /* Los estilos generales de Oficina pintan títulos y cifras con estos tokens: aquí van claros. */
     --text-strong: var(--screen-ink);
     --text: var(--screen-ink);
@@ -64,7 +64,7 @@
 .dispatch-screen__stale::before { content: "■ "; }
 .dispatch-screen[data-stale="true"] { box-shadow: inset 0 0 0 0.35em var(--screen-crit); }
 
-.dispatch-screen__grid { display: grid; flex: 1; grid-template-columns: minmax(0, 2.6fr) minmax(18em, 1fr); gap: 1em; min-height: 0; }
+.dispatch-screen__grid { display: grid; flex: 1; grid-template-columns: minmax(0, 3fr) minmax(22em, 1fr); gap: 1em; min-height: 0; }
 .dispatch-screen__loads, .dispatch-screen__side > section { padding: 0.8em 1em; border: 1px solid var(--screen-line); border-radius: 0.6em; background: var(--screen-panel); }
 .dispatch-screen__loads { display: flex; flex-direction: column; min-height: 0; }
 .dispatch-screen__loads > header { display: flex; align-items: baseline; justify-content: space-between; }
@@ -72,15 +72,22 @@
 .dispatch-screen__loads > header span { color: var(--screen-muted); }
 .dispatch-screen__head, .dispatch-screen__row {
     display: grid;
-    grid-template-columns: 6.5em minmax(10em, 1.4fr) minmax(10em, 1.3fr) 5.5em minmax(9em, 1.2fr) 9.5em;
+    grid-template-columns: 7.5em minmax(9em, 1.15fr) minmax(8em, 1fr) minmax(11em, 1.45fr) minmax(8em, 1fr) 4em minmax(7em, 0.9fr) 9.5em;
     align-items: center;
     gap: 0.8em;
 }
 .dispatch-screen__head { padding: 0 0.8em 0.4em; color: var(--screen-muted); font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; }
 .dispatch-screen__rows { display: grid; gap: 0.45em; margin: 0; padding: 0; list-style: none; }
-.dispatch-screen__row { min-height: 3.6em; padding: 0.45em 0.8em; border-left: 0.45em solid var(--screen-line); border-radius: 0.4em; background: #132e40; }
+.dispatch-screen__row { min-height: 3.2em; padding: 0.4em 0.8em; border-left: 0.45em solid var(--screen-line); border-radius: 0.4em; background: #132e40; }
 .dispatch-screen__row span { display: grid; min-width: 0; }
-.dispatch-screen__row strong { overflow: hidden; font-size: 1.25em; text-overflow: ellipsis; white-space: nowrap; }
+.dispatch-screen__row strong { overflow: hidden; font-size: 1.2em; text-overflow: ellipsis; white-space: nowrap; }
+/* El detalle de nave, destino y transporte puede ocupar dos líneas antes de cortarse. */
+.dispatch-screen__row :is(.dispatch-screen__ship, .dispatch-screen__dest, .dispatch-screen__truck, .dispatch-screen__time, .dispatch-screen__who) small {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.25;
+}
+.dispatch-screen__row[data-upcoming="true"] { background: #102838; }
+.dispatch-screen__row[data-upcoming="true"] .dispatch-screen__time strong { font-size: 1.3em; }
+.dispatch-screen__group { margin-top: 0.4em; padding: 0.2em 0.8em; color: var(--screen-blue); font-size: 0.95em; font-weight: 700; letter-spacing: 0.08em; list-style: none; text-transform: uppercase; }
 .dispatch-screen__row small { overflow: hidden; color: var(--screen-muted); font-size: 0.85em; text-overflow: ellipsis; white-space: nowrap; }
 .dispatch-screen__row[data-stage="cargando"] { border-left-color: var(--screen-blue); }
 .dispatch-screen__row[data-stage="lista"] { border-left-color: var(--screen-ok); }
@@ -107,8 +114,12 @@
 .dispatch-screen .dispatch-screen__row[data-stage="cargando"] .dispatch-screen__stage b { color: var(--screen-blue); }
 .dispatch-screen .dispatch-screen__row[data-stage="lista"] .dispatch-screen__stage b { color: var(--screen-ok); }
 .dispatch-screen__empty, .dispatch-screen__calm { padding: 1em; color: var(--screen-muted); font-size: 1.1em; list-style: none; }
+#officeContent .dispatch-screen__side li.dispatch-screen__calm { display: block; padding: 0.6em 0.8em; background: transparent; }
 
-.dispatch-screen__side { display: grid; grid-template-rows: auto 1fr; gap: 1em; min-height: 0; }
+.dispatch-screen__side { display: grid; grid-template-rows: auto 1fr; gap: 1em; min-height: 0; overflow: hidden; }
+.dispatch-screen h3 { margin: 0.9em 0 0.4em; color: var(--screen-muted); font-size: 0.95em; letter-spacing: 0.06em; text-transform: uppercase; }
+.dispatch-screen__voyage { display: inline; font-weight: 500; }
+#officeContent .dispatch-screen__sailings li[data-ours="true"] .dispatch-screen__sailing-state strong { font-size: 1.3em; color: var(--screen-blue); }
 .dispatch-screen__side ul { display: grid; gap: 0.45em; margin: 0; padding: 0; list-style: none; }
 .dispatch-screen__alerts li, .dispatch-screen__sailings li { display: grid; grid-template-columns: 1.3em 1fr auto; gap: 0.5em; align-items: start; padding: 0.4em 0.5em; border-radius: 0.4em; background: #132e40; }
 .dispatch-screen__alerts li[data-level="critico"] { background: #4a1418; }
