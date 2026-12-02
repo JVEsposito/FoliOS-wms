@@ -56,6 +56,7 @@
                     <div class="catalog-actions">
                         <button class="icon-button" id="reloadLoadsButton" type="button" aria-label="Actualizar órdenes">↻</button>
                         <button class="secondary-button compact-button is-hidden" id="directDispatchButton" type="button" title="Registrar salida directa desde Prefrío">⇥ Prefrío</button>
+                        <button class="secondary-button compact-button is-hidden" id="lateDispatchButton" type="button" title="Registrar una carga que ya salió y no alcanzó a consolidarse en FoliOS">Despacho atrasado</button>
                         <button class="primary-button compact-button" id="newLoadButton" type="button">+ Nueva</button>
                     </div>
                 </x-folios.cabecera-etiqueta>
@@ -337,6 +338,7 @@
                                     <button class="danger-button" id="cancelLoadButton" type="button">Cancelar orden</button>
                                     <button class="secondary-button is-hidden" id="truckDockButton" type="button">Camión en andén</button>
                                     <button class="primary-button is-hidden" id="closeDispatchButton" type="button">Confirmar salida del camión <span>→</span></button>
+                                    <button class="secondary-button is-hidden" id="lateCloseButton" type="button" title="El camión ya salió: cerrar con la hora real sin pasar los pallets por cámara">Cerrar atrasado</button>
                                     <button class="danger-button is-hidden" id="returnLoadButton" type="button">Registrar retorno a planta</button>
                                     <button class="primary-button" id="publishLoadButton" type="button">Publicar para operación <span>→</span></button>
                                 </div>
@@ -572,6 +574,46 @@
                 <footer>
                     <button class="secondary-button" data-close-dialog type="button">Cancelar</button>
                     <button class="primary-button" type="submit">Registrar salida directa <span>→</span></button>
+                </footer>
+            </form>
+        </dialog>
+
+        {{-- Despacho atrasado (regularización administrativa): el camión ya salió y la carga no
+             alcanzó a consolidarse en FoliOS. Un solo diálogo para la carga nueva y para cerrar
+             una existente (data-mode="nuevo" | "carga"). Ver docs/DESPACHO_ATRASADO.md. --}}
+        <dialog class="office-dialog office-dialog--wide" id="lateDispatchDialog" aria-labelledby="lateDispatchTitle" data-mode="nuevo">
+            <form id="lateDispatchForm" method="dialog" novalidate>
+                <header>
+                    <div>
+                        <p class="eyebrow">ADMINISTRACIÓN · REGULARIZACIÓN</p>
+                        <h2 id="lateDispatchTitle">Registrar despacho atrasado</h2>
+                        <p id="lateDispatchIntro">Para cargas que ya salieron y no alcanzaron a consolidarse en FoliOS. Los pallets no pasan por cámara: si figuraban ubicados, su posición se libera.</p>
+                    </div>
+                    <button class="dialog-close" data-close-dialog type="button" aria-label="Cerrar">×</button>
+                </header>
+
+                <div class="dialog-grid">
+                    <label class="field field--full" data-late-only="nuevo"><span>Folios despachados *</span>
+                        <textarea name="folios" rows="3" placeholder="Escribe o pega folios separados por coma, espacio o salto de línea"></textarea>
+                        <small>Máximo 26 folios.</small>
+                    </label>
+                    <label class="field" data-late-only="nuevo"><span>Orden externa</span><input name="numero_orden_externa" maxlength="100" placeholder="Opcional"></label>
+                    <label class="field"><span>Andén *</span><select id="lateDockSelect" name="anden_id" required><option value="">Selecciona un andén</option></select></label>
+                    <label class="field"><span>Patente *</span><input name="patente" maxlength="20" autocomplete="off" required placeholder="ABCD12"></label>
+                    <label class="field"><span>Conductor *</span><input name="conductor" maxlength="150" required placeholder="Nombre completo"></label>
+                    <label class="field"><span>Fecha y hora real de salida *</span><input name="ocurrido_at" type="datetime-local" required></label>
+                    <label class="field field--full"><span>Motivo *</span>
+                        <textarea name="motivo" minlength="10" maxlength="1000" rows="2" required placeholder="Ej.: la digitadora no alcanzó a consolidar la carga antes de la salida"></textarea>
+                        <small>Queda registrado como regularización administrativa, con tu usuario y la hora en que lo registras.</small>
+                    </label>
+                    <label class="field field--full"><span>Observación</span><textarea name="observacion" maxlength="1000" rows="2" placeholder="Opcional"></textarea></label>
+                </div>
+
+                <p class="form-error" id="lateDispatchError" role="alert"></p>
+                <ul class="late-dispatch-errors is-hidden" id="lateDispatchFolioErrors" aria-label="Folios rechazados"></ul>
+                <footer>
+                    <button class="secondary-button" data-close-dialog type="button">Cancelar</button>
+                    <button class="primary-button" id="lateDispatchSubmit" type="submit">Registrar despacho atrasado <span>→</span></button>
                 </footer>
             </form>
         </dialog>
