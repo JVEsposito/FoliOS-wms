@@ -14,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ActualizarCargaRequest;
 use App\Http\Requests\AgregarFoliosCargaRequest;
 use App\Http\Requests\CambiarFolioCargaRequest;
+use App\Http\Requests\CerrarCargaAtrasadaRequest;
 use App\Http\Requests\CrearCargaRequest;
 use App\Http\Requests\FinalizarPresenciaCargaAndenRequest;
 use App\Http\Requests\RegistrarDespachoDirectoPrefrioRequest;
@@ -27,6 +28,7 @@ use App\Models\Carga;
 use App\Models\Folio;
 use App\Services\Cargas\RevisionCargaOperacional;
 use App\Services\Cargas\ServicioCarga;
+use App\Services\Cargas\ServicioDespachoAtrasado;
 use App\Services\Cargas\ServicioPresenciaCargaAnden;
 use App\Services\Temporadas\ServicioTemporadaActiva;
 use App\Services\Verificaciones\VentanasVerificacion;
@@ -372,6 +374,16 @@ class CargaController extends Controller
         return (new CargaResource($this->cargarDetalle($carga)))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function cerrarAtrasado(
+        CerrarCargaAtrasadaRequest $request,
+        Carga $carga,
+        ServicioDespachoAtrasado $servicio,
+    ): CargaResource {
+        return new CargaResource($this->cargarDetalle(
+            $servicio->cerrar($carga, $request->validated(), $request->user()),
+        ));
     }
 
     public function store(

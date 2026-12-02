@@ -189,9 +189,11 @@ final class ServicioAdministracionPallets
      * Cancela las tareas activas del pallet que nadie empezó, igual que «Liberar tareas»; la
      * ubicación no cambia. Debe llamarse dentro de una transacción que ya bloqueó el folio. Rechaza
      * con ConflictoOperacion si hay custodia temporal o si alguna tarea o maniobra ya comenzó.
-     * Devuelve cuántas tareas canceló.
+     * Devuelve cuántas tareas canceló. Con $incluir se limita a las tareas que cumplan el filtro.
+     *
+     * @param  (callable(TareaMovimiento): bool)|null  $incluir
      */
-    public function liberarTareasNoIniciadas(Folio $folio, User $usuario, string $motivo): int
+    public function liberarTareasNoIniciadas(Folio $folio, User $usuario, string $motivo, ?callable $incluir = null): int
     {
         // Mismo orden que intervenir y las tablets: todos los pallets de la maniobra antes de sus tareas.
         $ids = TareaMovimiento::whereIn('maniobra_operacional_id', $this->tareas($folio)->pluck('maniobra_operacional_id')->filter())
@@ -200,7 +202,8 @@ final class ServicioAdministracionPallets
         if (CustodiaTemporalManiobra::whereIn('folio_id', $ids)->where('estado', EstadoCustodiaTemporal::Activa)->lockForUpdate()->exists()) {
             throw new ConflictoOperacion('El pallet '.$folio->numero_folio.' está bajo custodia temporal de una maniobra. Resuelve primero su discrepancia.');
         }
-        $tareas = app(ServicioExclusionPallet::class)->tareasActuales($folio->id)->filter(fn ($t) => ! $t->estado->esFinal())->values();
+        $tareas = app(ServicioExclusionPallet::class)->tareasActuales($folio->id)
+            ->filter(fn ($t) => ! $t->estado->esFinal() && ($incluir === null || $incluir($t)))->values();
         if ($tareas->isEmpty()) {
             return 0;
         }

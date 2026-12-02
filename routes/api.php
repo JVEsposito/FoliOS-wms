@@ -910,6 +910,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/cargas/{carga}/retorno', [CargaController::class, 'registrarRetorno']);
         Route::post('/cargas/{carga}/camion-en-anden', [CargaController::class, 'registrarCamionEnAnden']);
         Route::post('/cargas/{carga}/camion-en-anden/finalizar', [CargaController::class, 'finalizarCamionEnAnden']);
+        Route::post('/cargas/{carga}/cerrar-atrasado', [CargaController::class, 'cerrarAtrasado']);
     });
     Route::post('/cargas/asignaciones/{cargaFolio}/incidencias', [DespachoFrigorificoController::class, 'reportarIncidencia']);
     Route::post('/cargas/incidencias/{incidencia}/resolver', [DespachoFrigorificoController::class, 'resolverIncidencia']);
