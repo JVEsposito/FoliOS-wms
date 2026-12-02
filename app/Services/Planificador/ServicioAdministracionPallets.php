@@ -120,20 +120,7 @@ final class ServicioAdministracionPallets
             if ($correccion && ! ($datos['confirmacion_fisica'] ?? false)) {
                 throw new ConflictoOperacion('Confirma la verificación física de la ubicación antes de corregir.');
             }
-            foreach ($tareas as $tarea) {
-                if ($tarea->maniobra_operacional_id) {
-                    $maniobra = ManiobraOperacional::lockForUpdate()->findOrFail($tarea->maniobra_operacional_id);
-                    $pasos = $maniobra->pasos()->lockForUpdate()->get();
-                    if ($pasos->contains(fn ($p) => ! $ids->contains($p->folio_id))) {
-                        throw new ConflictoOperacion('Cambió la composición de la maniobra. Actualiza antes de intervenir.');
-                    }
-                    if (! $correccion && ($maniobra->secuencia_actual > 1 || $pasos->contains(fn ($p) => $p->iniciada_at !== null || $p->estado === EstadoTareaMovimiento::Completada))) {
-                        throw new ConflictoOperacion('La maniobra ya comenzó físicamente. Confirma su destino o corrige la ubicación después de verificar el pallet.');
-                    }
-                } elseif (! $correccion && ($tarea->iniciada_at || $tarea->estado === EstadoTareaMovimiento::EnProceso)) {
-                    throw new ConflictoOperacion('El movimiento ya comenzó físicamente; requiere verificación de ubicación.');
-                }
-            }
+            $this->asegurarTareasIntervenibles($tareas, $ids, $correccion);
             $destino = null;
             if ($datos['accion'] !== 'liberar_tareas') {
                 if (! in_array($actual->estado_operacional, [EstadoOperacionalFolio::Disponible, EstadoOperacionalFolio::PendienteUbicacion], true)) {
@@ -172,26 +159,8 @@ final class ServicioAdministracionPallets
                     app(DetectorAdvertenciasMovimiento::class)->paraUbicacion($destino, []);
                 }
             }
-            foreach ($tareas as $tarea) {
-                if ($tarea->maniobra_operacional_id) {
-                    $maniobra = ManiobraOperacional::findOrFail($tarea->maniobra_operacional_id);
-                    $ok = app(ServicioManiobrasOperacionales::class)->cancelarReversible($maniobra, $usuario, $datos['motivo'],
-                        $correccion ? fn ($p) => $p->folio_id === $actual->id && $p->tipo_paso_maniobra?->value === 'movimiento_permanente' : null);
-                    if (! $ok) {
-                        throw new ConflictoOperacion('La maniobra mantiene otro movimiento en ejecución o custodia; resuelve su discrepancia.');
-                    }
-                    $discrepancias = $maniobra->discrepancias()->where('estado', EstadoDiscrepanciaManiobra::Abierta)->lockForUpdate()->get();
-                    foreach ($discrepancias as $discrepancia) {
-                        $discrepancia->update(['estado' => EstadoDiscrepanciaManiobra::Resuelta, 'accion_resolucion' => 'cancelar_maniobra',
-                            'resuelta_por_user_id' => $usuario->id, 'resuelta_at' => now(), 'resolucion' => $datos['motivo']]);
-                    }
-                } else {
-                    $tarea->update(['estado' => EstadoTareaMovimiento::Cancelada, 'cancelada_at' => now(), 'cancelada_por_user_id' => $usuario->id,
-                        'motivo_cancelacion' => Str::limit($datos['motivo'], 255, ''), 'version' => $tarea->version + 1]);
-                    app(ServicioReservasTareasMovimiento::class)->liberarPasoObsoleto($tarea, $datos['motivo']);
-                }
-                app(ServicioSesionEstiba::class)->cerrarDeTarea($tarea->refresh());
-            }
+            $this->cancelarTareas($tareas, $usuario, $datos['motivo'],
+                $correccion ? fn ($p) => $p->folio_id === $actual->id && $p->tipo_paso_maniobra?->value === 'movimiento_permanente' : null);
             if ($datos['accion'] === 'liberar_tareas' && $tareas->isEmpty()) {
                 throw new ConflictoOperacion('El pallet no posee tareas activas que liberar.');
             }
@@ -214,6 +183,74 @@ final class ServicioAdministracionPallets
 
             return $resultado;
         });
+    }
+
+    /**
+     * Cancela las tareas activas del pallet que nadie empezó, igual que «Liberar tareas»; la
+     * ubicación no cambia. Debe llamarse dentro de una transacción que ya bloqueó el folio. Rechaza
+     * con ConflictoOperacion si hay custodia temporal o si alguna tarea o maniobra ya comenzó.
+     * Devuelve cuántas tareas canceló.
+     */
+    public function liberarTareasNoIniciadas(Folio $folio, User $usuario, string $motivo): int
+    {
+        // Mismo orden que intervenir y las tablets: todos los pallets de la maniobra antes de sus tareas.
+        $ids = TareaMovimiento::whereIn('maniobra_operacional_id', $this->tareas($folio)->pluck('maniobra_operacional_id')->filter())
+            ->pluck('folio_id')->push($folio->id)->unique()->sort()->values();
+        Folio::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        if (CustodiaTemporalManiobra::whereIn('folio_id', $ids)->where('estado', EstadoCustodiaTemporal::Activa)->lockForUpdate()->exists()) {
+            throw new ConflictoOperacion('El pallet '.$folio->numero_folio.' está bajo custodia temporal de una maniobra. Resuelve primero su discrepancia.');
+        }
+        $tareas = app(ServicioExclusionPallet::class)->tareasActuales($folio->id)->filter(fn ($t) => ! $t->estado->esFinal())->values();
+        if ($tareas->isEmpty()) {
+            return 0;
+        }
+        $tareas->load(['maniobraOperacional' => fn ($q) => $q->lockForUpdate(), 'planOperacional']);
+        $this->asegurarTareasIntervenibles($tareas, $ids, false);
+        $this->cancelarTareas($tareas, $usuario, $motivo, null);
+
+        return $tareas->count();
+    }
+
+    private function asegurarTareasIntervenibles(Collection $tareas, Collection $ids, bool $correccion): void
+    {
+        foreach ($tareas as $tarea) {
+            if ($tarea->maniobra_operacional_id) {
+                $maniobra = ManiobraOperacional::lockForUpdate()->findOrFail($tarea->maniobra_operacional_id);
+                $pasos = $maniobra->pasos()->lockForUpdate()->get();
+                if ($pasos->contains(fn ($p) => ! $ids->contains($p->folio_id))) {
+                    throw new ConflictoOperacion('Cambió la composición de la maniobra. Actualiza antes de intervenir.');
+                }
+                if (! $correccion && ($maniobra->secuencia_actual > 1 || $pasos->contains(fn ($p) => $p->iniciada_at !== null || $p->estado === EstadoTareaMovimiento::Completada))) {
+                    throw new ConflictoOperacion('La maniobra ya comenzó físicamente. Confirma su destino o corrige la ubicación después de verificar el pallet.');
+                }
+            } elseif (! $correccion && ($tarea->iniciada_at || $tarea->estado === EstadoTareaMovimiento::EnProceso)) {
+                throw new ConflictoOperacion('El movimiento ya comenzó físicamente; requiere verificación de ubicación.');
+            }
+        }
+    }
+
+    /** @param  (callable(mixed): bool)|null  $pasosCorreccion  pasos que la corrección conserva al cancelar la maniobra */
+    private function cancelarTareas(Collection $tareas, User $usuario, string $motivo, ?callable $pasosCorreccion): void
+    {
+        foreach ($tareas as $tarea) {
+            if ($tarea->maniobra_operacional_id) {
+                $maniobra = ManiobraOperacional::findOrFail($tarea->maniobra_operacional_id);
+                $ok = app(ServicioManiobrasOperacionales::class)->cancelarReversible($maniobra, $usuario, $motivo, $pasosCorreccion);
+                if (! $ok) {
+                    throw new ConflictoOperacion('La maniobra mantiene otro movimiento en ejecución o custodia; resuelve su discrepancia.');
+                }
+                $discrepancias = $maniobra->discrepancias()->where('estado', EstadoDiscrepanciaManiobra::Abierta)->lockForUpdate()->get();
+                foreach ($discrepancias as $discrepancia) {
+                    $discrepancia->update(['estado' => EstadoDiscrepanciaManiobra::Resuelta, 'accion_resolucion' => 'cancelar_maniobra',
+                        'resuelta_por_user_id' => $usuario->id, 'resuelta_at' => now(), 'resolucion' => $motivo]);
+                }
+            } else {
+                $tarea->update(['estado' => EstadoTareaMovimiento::Cancelada, 'cancelada_at' => now(), 'cancelada_por_user_id' => $usuario->id,
+                    'motivo_cancelacion' => Str::limit($motivo, 255, ''), 'version' => $tarea->version + 1]);
+                app(ServicioReservasTareasMovimiento::class)->liberarPasoObsoleto($tarea, $motivo);
+            }
+            app(ServicioSesionEstiba::class)->cerrarDeTarea($tarea->refresh());
+        }
     }
 
     public function validarDestino(Posicion $p, Folio $folio, array $tareasPropias = [], array $maniobrasPropias = []): void
