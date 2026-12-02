@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Web;
 
+use Tests\Concerns\InspeccionaMenuOficina;
 use Tests\TestCase;
 
 class OficinaPrefrioTest extends TestCase
 {
+    use InspeccionaMenuOficina;
+
     public function test_publica_la_oficina_de_prefrio(): void
     {
         $this->get('/oficina/prefrio')
@@ -66,9 +69,7 @@ class OficinaPrefrioTest extends TestCase
             '/oficina/accesos',
             '/oficina/materia-prima',
         ] as $ruta) {
-            $this->get($ruta)
-                ->assertOk()
-                ->assertDontSee('data-office-key="prefrio"', false);
+            $this->assertArrayNotHasKey('prefrio', $this->oficinasDelAreaAbierta($this->get($ruta)), $ruta);
         }
     }
 
