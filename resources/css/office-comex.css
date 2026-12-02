@@ -1161,3 +1161,11 @@ button.cx-kpi:focus-visible,
 .cx-itinerario-en-linea > p { margin: 0 0 8px; }
 .cx-itinerario-manual { margin-bottom: 12px; }
 #ciPlanta td .cx-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cx-itinerario-destinos { display: grid; gap: 8px; }
+.cx-itinerario-destino { display: grid; grid-template-columns: minmax(12rem, 2fr) minmax(9rem, 1fr) auto; gap: 8px; align-items: end; }
+#ciManualDialog fieldset { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--corporate-border, rgba(255, 255, 255, 0.15)); border-radius: var(--radius-control, 8px); }
+#ciManualDialog legend { padding: 0 6px; font-weight: 700; }
+.cx-itinerario-resultado { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--warning-text); border-radius: 4px; background: var(--surface-muted, rgba(255, 255, 255, 0.04)); }
+.cx-itinerario-resultado[data-publicada="true"] { border-left-color: var(--success-text); }
+.cx-itinerario-resultado p { margin: 0 0 4px; }
+@media (max-width: 700px) { .cx-itinerario-destino { grid-template-columns: 1fr; } }

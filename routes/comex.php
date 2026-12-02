@@ -40,7 +40,7 @@ Route::middleware('auth:sanctum')->prefix('comex')->group(function (): void {
         Route::get('/itinerarios/fuentes/{fuente}/archivo', [Itinerarios::class, 'archivo'])->whereUuid('fuente')->middleware('throttle:comex-archivos');
         Route::middleware(['can:gestionar-comercial-comex', 'throttle:comex-itinerarios-fuentes'])->group(function (): void {
             Route::post('/itinerarios/fuentes', [Itinerarios::class, 'subir']);
-            Route::post('/itinerarios/fuentes/sin-archivo', [Itinerarios::class, 'crearSinArchivo']);
+            Route::post('/itinerarios/fuentes/manual', [Itinerarios::class, 'registrarManual']);
             Route::put('/itinerarios/fuentes/{fuente}', [Itinerarios::class, 'guardar'])->whereUuid('fuente');
             Route::post('/itinerarios/fuentes/{fuente}/leer', [Itinerarios::class, 'leer'])->whereUuid('fuente');
             Route::post('/itinerarios/fuentes/{fuente}/publicar', [Itinerarios::class, 'publicar'])->whereUuid('fuente');

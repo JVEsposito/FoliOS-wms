@@ -37,6 +37,8 @@ return [
     'itinerarios' => [
         'tokens_lectura' => (int) env('COMEX_ITINERARIOS_TOKENS', 16000),
         'segundos_lectura' => (int) env('COMEX_ITINERARIOS_SEGUNDOS', 150),
+        // Modelo para la búsqueda en línea; vacío usa el del asistente. Un modelo mayor busca mejor.
+        'modelo_en_linea' => env('COMEX_ITINERARIOS_MODELO_EN_LINEA'),
         // Recepción por correo (docs/COMEX.md, «Itinerarios por correo»). Sin token, la ruta no existe.
         'correo' => [
             'token' => env('COMEX_ITINERARIOS_CORREO_TOKEN'),

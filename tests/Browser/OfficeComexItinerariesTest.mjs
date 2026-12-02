@@ -57,6 +57,10 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
                 writes.push({ path, method: 'POST', body: req.postDataJSON() });
                 json = { data: { salidas: 1, publicada: true, fuente: null, fuentes_web: [], mensaje: '1 salida encontrada en línea y agregada a la base.' } };
             }
+            if (path.endsWith('/itinerarios/fuentes/manual')) {
+                writes.push({ path, method: 'POST', body: req.postDataJSON() });
+                return route.fulfill({ status: 201, json: { data: { publicada: true, avisos: [], fuente: { ...fuente, id: 'f-manual', origen: 'sin_pdf', estado: 'publicada' } } } });
+            }
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'GET') json = { data: { data: [fuente], current_page: 1, last_page: 1 } };
             if (path.endsWith('/itinerarios/fuentes') && req.method() === 'POST') { writes.push({ path, method: 'POST', archivo: req.postData()?.includes('cuadro.pdf') }); json = { data: fuente, existente: false }; return route.fulfill({ status: 201, json }); }
             if (path.endsWith('/itinerarios/fuentes/f9') && req.method() === 'PUT') {
@@ -95,6 +99,30 @@ test('explica las salidas a un destino y revisa un PDF antes de publicarlo', asy
         await page.locator('#ciPlanta [data-ci-nave-en-linea="NAVE FANTASMA"]').click();
         await page.locator('#ccMessage').getByText('NAVE FANTASMA: 1 salida encontrada en línea y agregada a la base.').waitFor();
         assert.deepEqual(writes.find((w) => w.path.endsWith('/en-linea/nave')).body, { nave: 'NAVE FANTASMA', fecha: '2026-12-06', puerto: 'CLVAP' });
+
+        // Registro a mano guiado: formulario con la nave y el puerto ya puestos y destinos con fecha.
+        await page.locator('#ciPlanta [data-ci-manual][data-nave="NAVE FANTASMA"]').click();
+        const manual = page.locator('#ciManualDialog');
+        await manual.waitFor();
+        assert.equal(await manual.locator('[name="nave"]').inputValue(), 'NAVE FANTASMA');
+        assert.equal(await manual.locator('[name="puerto_salida"]').inputValue(), 'CLVAP');
+        assert.match(await page.locator('#ciManualReferencia').textContent(), /programado para el 06-12-2026/);
+        await manual.locator('[name="zarpe"]').fill('2026-12-09');
+        await manual.locator('[name="stacking_desde"]').fill('2026-12-05T08:00');
+        await manual.locator('[name="stacking_hasta"]').fill('2026-12-08T14:00');
+        await manual.locator('[data-destino-puerto]').fill('Shanghai');
+        await manual.locator('[data-destino-llegada]').fill('2027-01-05');
+        await manual.getByRole('button', { name: 'Agregar destino' }).click();
+        await manual.locator('[data-destino-puerto]').nth(1).fill('NINGBO');
+        await manual.locator('[data-destino-llegada]').nth(1).fill('2027-01-08');
+        await manual.locator('[name="informado_por"]').fill('Naviera por correo');
+        await manual.getByRole('button', { name: 'Guardar y publicar' }).click();
+        await page.locator('#ccMessage').getByText('NAVE FANTASMA: registrada y publicada en la base.').waitFor();
+        assert.deepEqual(writes.find((w) => w.path.endsWith('/fuentes/manual')).body, {
+            informado_por: 'Naviera por correo', nave: 'NAVE FANTASMA', viaje: null, naviera: null, servicio: null, puerto_salida: 'CLVAP', zarpe: '2026-12-09',
+            stacking_desde: '2026-12-05T08:00', stacking_hasta: '2026-12-08T14:00', corte_documental: null, nota: null,
+            destinos: [{ puerto: 'Shanghai', llegada: '2027-01-05' }, { puerto: 'NINGBO', llegada: '2027-01-08' }],
+        });
         await page.locator('#ciPlanta').getByText('Zarpe 05-12-2026 desde CLSAI · Asia Express').waitFor();
 
         await page.getByRole('tab', { name: 'Fuentes PDF' }).click();

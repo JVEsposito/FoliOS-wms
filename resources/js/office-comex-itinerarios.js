@@ -15,7 +15,7 @@ startCommercial(async () => {
     const contexto = await api('/api/comex/comercial/contexto');
     state.gestionar = Boolean(contexto.permisos?.gestionar);
     $('ciUpload').hidden = !state.gestionar;
-    $('ciManual').hidden = !state.gestionar;
+    $('ciManualAcceso').hidden = !state.gestionar;
     const params = new URLSearchParams(location.search);
     const form = $('ciSearch');
     form.elements.desde.value = params.get('desde') || hoy();
@@ -74,30 +74,93 @@ function mostrarEnLinea(data, params) {
     if ($('ciEnLinea').hidden) return;
     $('ciEnLinea').innerHTML = `<p>${data.salidas.length ? 'Pocas salidas publicadas' : 'Ninguna fuente publica salidas'} a <strong>${esc(data.destino.nombre)}</strong> en esas fechas.</p>
         <div class="cx-acciones">
-            <button type="button" class="primary-button" data-ci-en-linea-destino>Buscar en línea y agregar a la base</button>
-            <button type="button" class="secondary-button" data-ci-manual="${esc(data.destino.nombre)}">Registrar a mano</button>
+            <button type="button" class="primary-button" data-ci-en-linea-destino>Buscar en línea</button>
+            <button type="button" class="secondary-button" data-ci-manual data-destino="${esc(data.destino.nombre)}">Registrar a mano</button>
         </div>
-        <p class="cx-form__nota">Claude revisa las páginas oficiales de navieras y terminales (puede tardar hasta un minuto). Lo encontrado queda como fuente «En línea» con su enlace, y una búsqueda nueva reemplaza la anterior.</p>`;
+        <p class="cx-form__nota">Claude revisa páginas de navieras, terminales, puertos y seguimiento de naves (tarda hasta 2 minutos). Lo que venga de la naviera o del puerto se agrega a la base; lo que venga de páginas de seguimiento queda en Fuentes para revisarlo.</p>
+        <div data-ci-resultado role="status"></div>`;
     $('ciEnLinea').querySelector('[data-ci-en-linea-destino]').onclick = (e) => safe(async () => {
-        e.currentTarget.disabled = true;
-        $('ciSearchStatus').textContent = `Buscando en línea salidas a ${data.destino.nombre}…`;
-        const body = { destino: params.get('destino'), desde: params.get('desde'), hasta: params.get('hasta'), puertos: params.getAll('puertos[]') };
-        const r = await api(`${base}/en-linea/destino`, 'POST', body);
-        message(r.data.mensaje);
-        await cargarCobertura();
-        await buscar();
+        const boton = e.currentTarget; const salida = $('ciEnLinea').querySelector('[data-ci-resultado]');
+        boton.disabled = true; boton.textContent = 'Buscando… (hasta 2 min)';
+        salida.innerHTML = '';
+        try {
+            const body = { destino: params.get('destino'), desde: params.get('desde'), hasta: params.get('hasta'), puertos: params.getAll('puertos[]') };
+            const r = (await api(`${base}/en-linea/destino`, 'POST', body)).data;
+            if (r.publicada) { message(r.mensaje); await cargarCobertura(); await buscar(); return; }
+            salida.innerHTML = resultadoEnLinea(r);
+        } catch (error) {
+            salida.innerHTML = `<p class="cx-resumen__alerta">${esc(error.message)}</p>`;
+        } finally { boton.disabled = false; boton.textContent = 'Buscar en línea otra vez'; }
     });
 }
 
-async function crearManual(emisor) {
-    const r = await api(`${base}/fuentes/sin-archivo`, 'POST', { emisor });
-    message('Completa las salidas y publica la fuente cuando esté lista.');
-    mostrarFuente(r.data);
+/** Qué encontró la búsqueda en línea, qué páginas revisó y qué hacer después. */
+function resultadoEnLinea(r) {
+    const dominios = [...new Set((r.paginas || []).map((p) => p.dominio))];
+    const revisar = r.fuente && !r.publicada ? `<button type="button" class="secondary-button" data-ci-abrir-fuente="${esc(r.fuente.id)}">Revisar y publicar</button>` : '';
+    return `<div class="cx-itinerario-resultado" data-publicada="${r.publicada}">
+        <p><strong>${esc(r.mensaje)}</strong></p>
+        ${r.nota ? `<p>${esc(r.nota)}</p>` : ''}
+        ${dominios.length ? `<p class="cx-form__nota">Páginas revisadas: ${esc(dominios.join(', '))}.</p>` : ''}
+        ${revisar}
+    </div>`;
+}
+
+// ---------- Registro a mano ----------
+const manual = $('ciManualForm');
+function destinoManual(puerto = '', llegada = '') {
+    const fila = document.createElement('div');
+    fila.className = 'cx-itinerario-destino';
+    fila.innerHTML = `<label><span>Puerto destino</span><input data-destino-puerto list="ciDestinoLista" maxlength="80" value="${esc(puerto)}" placeholder="Shanghai o CNSHA" required></label>
+        <label><span>Llegada (ETA)</span><input data-destino-llegada type="date" value="${esc(llegada)}" required></label>
+        <button type="button" class="secondary-button" data-ci-manual-destino-quitar aria-label="Quitar destino">Quitar</button>`;
+    $('ciManualDestinos').append(fila);
+}
+function abrirManual({ nave = '', puerto = '', fecha = '', destino = '' } = {}) {
+    manual.reset();
+    manual.elements.nave.value = nave;
+    if (puerto && [...manual.elements.puerto_salida.options].some((o) => o.value === puerto)) manual.elements.puerto_salida.value = puerto;
+    $('ciManualReferencia').textContent = fecha ? `El embarque de la planta en esta nave está programado para el ${fecha.split('-').reverse().join('-')}: el zarpe suele ser unos días después.` : '';
+    $('ciManualDestinos').replaceChildren();
+    destinoManual(destino);
+    open('ciManualDialog');
+    (nave ? manual.elements.zarpe : manual.elements.nave).focus();
 }
 document.addEventListener('click', (e) => {
-    const manual = e.target.closest('[data-ci-manual]');
-    if (manual) safe(() => crearManual(`A mano · ${manual.dataset.ciManual}`));
+    const boton = e.target.closest('[data-ci-manual]');
+    if (boton) abrirManual({ nave: boton.dataset.nave, puerto: boton.dataset.puerto, fecha: boton.dataset.fecha, destino: boton.dataset.destino });
+    const fuente = e.target.closest('[data-ci-abrir-fuente]');
+    if (fuente) safe(() => abrirFuente(fuente.dataset.ciAbrirFuente));
 });
+$('ciManualDialog').addEventListener('click', (e) => {
+    if (e.target.closest('[data-ci-manual-destino-agregar]')) destinoManual();
+    const quitar = e.target.closest('[data-ci-manual-destino-quitar]');
+    if (quitar) quitar.closest('.cx-itinerario-destino').remove();
+});
+manual.onsubmit = async (e) => {
+    e.preventDefault();
+    const error = manual.querySelector('[data-cc-error]'); error.textContent = '';
+    const campo = (nombre) => manual.elements[nombre].value.trim() || null;
+    const body = {
+        informado_por: campo('informado_por'), nave: campo('nave'), viaje: campo('viaje'), naviera: campo('naviera'), servicio: campo('servicio'),
+        puerto_salida: campo('puerto_salida'), zarpe: campo('zarpe'), stacking_desde: campo('stacking_desde'), stacking_hasta: campo('stacking_hasta'),
+        corte_documental: campo('corte_documental'), nota: campo('nota'),
+        destinos: [...$('ciManualDestinos').querySelectorAll('.cx-itinerario-destino')]
+            .map((f) => ({ puerto: f.querySelector('[data-destino-puerto]').value.trim(), llegada: f.querySelector('[data-destino-llegada]').value }))
+            .filter((d) => d.puerto || d.llegada),
+    };
+    const enviar = manual.querySelector('[type="submit"]'); enviar.disabled = true;
+    try {
+        const r = (await api(`${base}/fuentes/manual`, 'POST', body)).data;
+        $('ciManualDialog').close();
+        message(`${body.nave}: ${r.publicada ? 'registrada y publicada en la base.' : 'registrada; quedó en Fuentes para revisarla.'}${r.avisos.length ? ` Avisos: ${r.avisos.join(' ')}` : ''}`);
+        await cargarCobertura();
+        if (!$('ciServicios').hidden) await cargarServicios();
+        if (!$('ciFuentes').hidden) await cargarFuentes();
+    } catch (err) {
+        error.textContent = err.message;
+    } finally { enviar.disabled = false; }
+};
 
 function mostrarResultados(data) {
     const tipos = { clave: 'cx-resumen__clave', alerta: 'cx-resumen__alerta', info: '' };
@@ -204,7 +267,7 @@ async function cargarServicios() {
     </tr>`;
     const filasPlanta = [
         ...faltantes.map((n) => nave(n, `<span class="cx-chip cx-chip--atencion">Sin itinerario</span><small>Ninguna fuente vigente trae esta nave.</small>${state.gestionar
-            ? `<span class="cx-acciones"><button type="button" class="secondary-button" data-ci-nave-en-linea="${esc(n.nave)}" data-fecha="${esc(n.primera_fecha)}" data-puerto="${esc(n.puertos[0] || '')}">Buscar en línea</button><button type="button" class="secondary-button" data-ci-manual="${esc(n.nave)}">Registrar a mano</button></span>` : ''}`)),
+            ? `<span class="cx-acciones"><button type="button" class="secondary-button" data-ci-nave-en-linea="${esc(n.nave)}" data-fecha="${esc(n.primera_fecha)}" data-puerto="${esc(n.puertos[0] || '')}">Buscar en línea</button><button type="button" class="secondary-button" data-ci-manual data-nave="${esc(n.nave)}" data-fecha="${esc(n.primera_fecha)}" data-puerto="${esc(n.puertos[0] || '')}">Registrar a mano</button></span><span data-ci-resultado role="status"></span>` : ''}`)),
         ...data.planta.confirmadas.map((n) => nave(n, `<span class="cx-chip cx-chip--ok">Confirmada</span><small>Zarpe ${esc(fecha(n.zarpe))} desde ${esc(n.puerto_salida)}${n.servicio ? ` · ${esc(n.servicio)}` : ''}</small>`)),
     ].join('');
     $('ciPlantaAcciones').innerHTML = state.gestionar && faltantes.length > 1
@@ -215,14 +278,26 @@ async function cargarServicios() {
 /** Busca una nave en línea; con 429 espera y reintenta una vez (el límite es por minuto). */
 async function buscarNaveEnLinea(boton) {
     const body = { nave: boton.dataset.ciNaveEnLinea, fecha: boton.dataset.fecha, puerto: boton.dataset.puerto || null };
-    boton.disabled = true; boton.textContent = 'Buscando…';
+    const salida = boton.closest('td').querySelector('[data-ci-resultado]');
+    boton.disabled = true; boton.textContent = 'Buscando… (hasta 2 min)';
+    salida.innerHTML = '';
     try {
-        return (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+        let r;
+        try {
+            r = (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+        } catch (error) {
+            if (error.status !== 429) throw error;
+            boton.textContent = 'Esperando turno…';
+            await new Promise((resolve) => { setTimeout(resolve, 20_000); });
+            r = (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+        }
+        salida.innerHTML = resultadoEnLinea(r);
+        return r;
     } catch (error) {
-        if (error.status !== 429) throw error;
-        boton.textContent = 'Esperando turno…';
-        await new Promise((resolve) => { setTimeout(resolve, 20_000); });
-        return (await api(`${base}/en-linea/nave`, 'POST', body)).data;
+        salida.innerHTML = `<p class="cx-resumen__alerta">${esc(error.message)}</p>`;
+        throw error;
+    } finally {
+        boton.disabled = false; boton.textContent = 'Buscar en línea otra vez';
     }
 }
 $('ciPlanta').onclick = (e) => {
@@ -230,8 +305,8 @@ $('ciPlanta').onclick = (e) => {
     if (!boton) return;
     safe(async () => {
         const r = await buscarNaveEnLinea(boton);
-        message(`${boton.dataset.ciNaveEnLinea}: ${r.mensaje}`);
-        await cargarServicios();
+        // Si se publicó, la nave pasa a «Confirmada»; si no, el resultado queda a la vista en su fila.
+        if (r.publicada) { message(`${boton.dataset.ciNaveEnLinea}: ${r.mensaje}`); await cargarServicios(); }
     });
 };
 $('ciPlantaAcciones').onclick = (e) => {
@@ -240,23 +315,17 @@ $('ciPlantaAcciones').onclick = (e) => {
     safe(async () => {
         todas.disabled = true;
         const botones = [...$('ciPlanta').querySelectorAll('[data-ci-nave-en-linea]')];
-        const resultados = [];
+        let publicadas = 0;
         for (const [i, boton] of botones.entries()) {
             message(`Buscando en línea ${i + 1} de ${botones.length}: ${boton.dataset.ciNaveEnLinea}…`);
-            try {
-                const r = await buscarNaveEnLinea(boton);
-                resultados.push(`${boton.dataset.ciNaveEnLinea}: ${r.salidas ? (r.publicada ? 'agregada' : 'en revisión') : 'sin datos'}`);
-            } catch (error) {
-                resultados.push(`${boton.dataset.ciNaveEnLinea}: ${error.message}`);
-            }
+            try { if ((await buscarNaveEnLinea(boton)).publicada) publicadas++; } catch { /* El error queda en la fila de la nave. */ }
         }
-        message(resultados.join(' · '));
-        await cargarServicios();
+        message(`Búsqueda terminada: ${publicadas} de ${botones.length} naves agregadas a la base. El resultado de cada una está en su fila.`);
+        todas.disabled = false;
     });
 };
 
 // ---------- Fuentes ----------
-$('ciManual').onsubmit = (e) => { e.preventDefault(); safe(() => crearManual(e.currentTarget.elements.emisor.value.trim())); };
 $('ciTodas').onchange = () => safe(cargarFuentes);
 async function cargarFuentes(page = 1) {
     const { data } = await api(`${base}/fuentes?${new URLSearchParams({ estado: $('ciTodas').checked ? 'todas' : 'vigentes', page })}`);
@@ -329,10 +398,10 @@ function fila(s, i, editable) {
     const cortes = (s.cortes || []).map((c) => `Corte ${c.alcance} ${momento(c.at)}`);
     return `<tr data-ci-fila="${i}">
         <td>${i + 1}</td>
-        <td><input aria-label="Nave fila ${i + 1}" data-campo="nave" value="${esc(s.nave)}" maxlength="140" ${dis}><input aria-label="Viaje fila ${i + 1}" data-campo="viaje" value="${esc(s.viaje)}" maxlength="40" ${dis}><small>${esc([s.servicio, (s.navieras || []).join(', ')].filter(Boolean).join(' · '))}</small></td>
-        <td><input aria-label="Puerto de salida fila ${i + 1}" data-campo="puerto_salida" value="${esc(s.puerto_salida)}" maxlength="80" ${dis}><input aria-label="Zarpe fila ${i + 1}" data-campo="zarpe" type="date" value="${esc(s.zarpe)}" ${dis}></td>
+        <td><input aria-label="Nave fila ${i + 1}" placeholder="Nave" data-campo="nave" value="${esc(s.nave)}" maxlength="140" ${dis}><input aria-label="Viaje fila ${i + 1}" placeholder="Viaje (ej. 049W)" data-campo="viaje" value="${esc(s.viaje)}" maxlength="40" ${dis}><small>${esc([s.servicio, (s.navieras || []).join(', ')].filter(Boolean).join(' · '))}</small></td>
+        <td><input aria-label="Puerto de salida fila ${i + 1}" placeholder="CLSAI" data-campo="puerto_salida" value="${esc(s.puerto_salida)}" maxlength="80" ${dis}><input aria-label="Zarpe fila ${i + 1}" data-campo="zarpe" type="date" value="${esc(s.zarpe)}" ${dis}></td>
         <td><select aria-label="Estado fila ${i + 1}" data-campo="estado" ${dis}>${['programada', 'zarpo', 'cancelada'].map((e) => `<option value="${e}" ${s.estado === e ? 'selected' : ''}>${e === 'zarpo' ? 'zarpó' : e}</option>`).join('')}</select></td>
-        <td><textarea aria-label="Arribos fila ${i + 1}" data-campo="arribos" rows="2" ${dis}>${esc(arribos)}</textarea></td>
+        <td><textarea aria-label="Arribos fila ${i + 1}" placeholder="Shanghai [CNSHA] 2026-12-27; Ningbo 30-12-2026" data-campo="arribos" rows="3" ${dis}>${esc(arribos)}</textarea></td>
         <td>${[...ventanas, ...cortes].map((t) => `<small>${esc(t)}</small>`).join('') || '<small>—</small>'}</td>
         <td>${editable ? `<button type="button" class="secondary-button" data-ci-quitar="${i}">Quitar</button>` : ''}</td>
     </tr>`;
@@ -345,9 +414,12 @@ function leerFormulario() {
         const previa = previas[Number(tr.dataset.ciFila)] || {};
         const valor = (campo) => tr.querySelector(`[data-campo="${campo}"]`).value.trim();
         const arribos = valor('arribos').split(';').map((t) => t.trim()).filter(Boolean).map((t) => {
-            const m = t.match(/^(.*?)(?:\s*\[([A-Z0-9]{5})\])?(?:\s+(\d{4}-\d{2}-\d{2}))?$/);
+            // Acepta «Shanghai [CNSHA] 2026-12-27» y también la fecha como 27-12-2026 o 27/12/2026.
+            const m = t.match(/^(.*?)(?:\s*\[([A-Za-z0-9]{5})\])?(?:\s+(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}))?$/);
+            const fecha = m[3]?.includes('-') && m[3].length === 10 && m[3][4] === '-' ? m[3]
+                : m[3] ? m[3].split(/[-/]/).reverse().map((p, k) => (k === 0 ? p : p.padStart(2, '0'))).join('-') : null;
             const anterior = (previa.arribos || []).find((a) => a.puerto === m[1].trim());
-            return { puerto: m[1].trim(), unlocode: m[2] || null, llegada: m[3] || null, transito_dias: anterior?.transito_dias ?? null };
+            return { puerto: m[1].trim(), unlocode: m[2]?.toUpperCase() || null, llegada: fecha, transito_dias: anterior?.transito_dias ?? null };
         });
         return { ...previa, nave: valor('nave'), viaje: valor('viaje') || null, puerto_salida: valor('puerto_salida'), zarpe: valor('zarpe') || null, estado: valor('estado'), arribos };
     });

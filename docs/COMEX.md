@@ -239,30 +239,45 @@ sin revisión. FoliOS no lee el buzón: el servicio que ya recibe el correo llam
 **Búsqueda en línea y registro a mano.** Sirven para lo que ninguna fuente trae: una nave que
 la planta está cargando o un destino nuevo.
 
-- *Servicios → Naves de los embarques de la planta*: cada nave «Sin itinerario» tiene
-  **Buscar en línea** (`POST /api/comex/comercial/itinerarios/en-linea/nave` con `nave`,
-  `fecha` y `puerto`). También hay un botón para buscar todas en orden.
-- *Buscar salidas*: cuando la base trae menos de 3 salidas al destino, se ofrece **Buscar en
-  línea y agregar a la base** (`…/en-linea/destino`, rango de hasta 63 días).
-- **Cómo busca:** Claude consulta con `web_search` solo páginas de navieras, terminales y puertos
-  chilenos (lista en `BusquedaItinerarioEnLinea::DOMINIOS`). Pide zarpe, viaje, servicio,
-  stacking, corte documental y ETA a los puertos siguientes.
-- **Validación:** una fila se acepta solo si su URL es un resultado de la búsqueda en uno de esos
-  dominios y si trae nave, zarpe válido y puerto chileno. Los arribos sin fecha válida se
-  descartan.
+- **Dónde se busca:**
+  - *Servicios → Naves de los embarques de la planta*: cada nave «Sin itinerario» tiene
+    **Buscar en línea** (`POST /api/comex/comercial/itinerarios/en-linea/nave` con `nave`,
+    `fecha` y `puerto`) y **Registrar a mano**. Un botón las busca todas en orden.
+  - *Buscar salidas*: con menos de 3 salidas al destino aparecen **Buscar en línea**
+    (`…/en-linea/destino`, hasta 63 días) y **Registrar a mano**.
+- **Cómo busca:** Claude usa `web_search` hasta 8 veces, en páginas de navieras, terminales y
+  puertos chilenos (`BusquedaItinerarioEnLinea::DOMINIOS`) y en páginas de seguimiento de naves
+  (`DOMINIOS_REFERENCIA`: VesselFinder, MarineTraffic, MyShipTracking…), que suelen ser lo único
+  indexado de una nave puntual. Si la API pausa una búsqueda larga, se retoma hasta 2 veces.
+- **Validación:** una fila se acepta solo si su URL es una página que la búsqueda trajo y si
+  trae nave, zarpe válido y puerto chileno. Los arribos sin fecha válida se descartan.
 - **Cómo se guarda:**
   - lo encontrado queda como fuente «En línea · <nave o destino>» (origen `web`), con el
-    respaldo JSON de la consulta y la URL de cada fila en sus notas;
-  - sin errores se publica; con errores queda en revisión;
-  - una búsqueda nueva de la misma nave o destino reemplaza la anterior;
-  - las fuentes en línea se fusionan con las de los PDF, y una diferencia aparece como
-    discrepancia.
-- **Costo:** cada búsqueda reserva US$0,08 del tope mensual de Claude
-  (`buscar_itinerario_en_linea`, fuera del límite diario). Se guarda en caché por 30 minutos y
-  el límite es de 4 búsquedas por minuto.
-- **Registrar a mano** (*Fuentes PDF*, o desde una nave o destino sin datos): crea una fuente sin
-  PDF (origen `sin_pdf`) en revisión, vacía, para completarla en el mismo editor y publicarla.
-  Sirve para lo que la naviera confirmó por correo o por teléfono.
+    respaldo de la consulta y la URL de cada fila en sus notas;
+  - se publica solo si todas las filas vienen de navieras, terminales o puertos y no hay
+    errores;
+  - si alguna viene de seguimiento de naves, queda en revisión con la nota «Fuente de referencia
+    (verificar con la naviera)» y el botón **Revisar y publicar**;
+  - una búsqueda nueva de la misma nave o destino reemplaza la anterior.
+- **Qué ve el usuario:** el resultado aparece en la misma fila o bloque: el mensaje, la nota de
+  Claude sobre qué encontró o por qué no, y los dominios revisados. Sin resultados, se ofrece
+  registrar a mano.
+- **Costo:** cada búsqueda reserva US$0,12 del tope mensual (`buscar_itinerario_en_linea`,
+  fuera del límite diario). Se guarda en caché por 30 minutos y el límite es de 4 búsquedas por
+  minuto. `COMEX_ITINERARIOS_MODELO_EN_LINEA` permite usar un modelo mayor solo para esta
+  búsqueda.
+- **Registrar a mano** (`POST …/fuentes/manual`): un formulario guiado con:
+  - nave, viaje, naviera y servicio;
+  - puerto de salida y zarpe;
+  - apertura y cierre del stacking y corte documental;
+  - destinos con su llegada: el puerto se reconoce por nombre o código;
+  - quién lo informó.
+
+  FoliOS revisa las fechas antes de guardar: con errores, explica qué corregir y no guarda
+  nada. Sin errores, publica la fuente «A mano · <nave>» (origen `sin_pdf`), que reemplaza el
+  ingreso anterior de esa nave y queda en la base, el calendario y la pantalla de despacho.
+- **Editor de fuentes:** los arribos aceptan la fecha como `2026-12-27`, `27-12-2026` o
+  `27/12/2026`.
 
 **Horarios por API de las navieras.** Las navieras adheridas al estándar DCSA Commercial
 Schedules 1.0 (Maersk, MSC, CMA CGM, Hapag-Lloyd, ONE, Evergreen, Yang Ming, HMM, ZIM, PIL)
