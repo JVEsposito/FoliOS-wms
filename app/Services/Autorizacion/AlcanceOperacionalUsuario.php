@@ -514,6 +514,19 @@ class AlcanceOperacionalUsuario
         return $this->puedeResolverComercialmenteCarga($usuario);
     }
 
+    /**
+     * Despacho atrasado: registrar como despachada una carga que ya salió en la realidad sin
+     * pasar los pallets por cámara. Es una regularización, por eso queda solo en administración.
+     */
+    public function puedeRegularizarDespachoFrigorifico(User $usuario): bool
+    {
+        return $this->rolActivoEnModulo(
+            $usuario,
+            [RolUsuario::Administrador],
+            'frigorifico.cargas',
+        );
+    }
+
     public function puedeGestionarAndenes(User $usuario): bool
     {
         return $this->rolActivoEnModulo(
@@ -1611,6 +1624,7 @@ class AlcanceOperacionalUsuario
             'puede_resolver_reparacion_carga' => $this->puedeResolverReparacionCarga($usuario),
             'puede_enviar_folios_anden' => $this->puedeEnviarFoliosAnden($usuario),
             'puede_cerrar_despacho_frigorifico' => $this->puedeCerrarDespachoFrigorifico($usuario),
+            'puede_regularizar_despacho_frigorifico' => $this->puedeRegularizarDespachoFrigorifico($usuario),
             'puede_gestionar_andenes' => $this->puedeGestionarAndenes($usuario),
             'puede_consultar_despachos_materiales' => $this->puedeConsultarDespachosMateriales($usuario),
             'puede_gestionar_despachos_materiales' => $this->puedeGestionarDespachosMateriales($usuario),
