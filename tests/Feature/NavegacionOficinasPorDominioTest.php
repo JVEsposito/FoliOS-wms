@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\InspeccionaMenuOficina;
 use Tests\TestCase;
 
 class NavegacionOficinasPorDominioTest extends TestCase
 {
+    use InspeccionaMenuOficina;
+
     public function test_oficina_lleva_a_la_entrada_unica_de_folios(): void
     {
         $this->get('/oficina')->assertRedirect('/FoliOS');
@@ -40,8 +43,9 @@ class NavegacionOficinasPorDominioTest extends TestCase
             ->assertSee('Digitación de Lotes')
             ->assertSee('Fruta a Proceso')
             ->assertSee('Cuenta Envases')
-            ->assertSee('Despacho Envases')
-            ->assertDontSee('data-office-key="despacho-estatus"', false);
+            ->assertSee('Despacho Envases');
+
+        $this->assertArrayNotHasKey('despacho-estatus', $this->oficinasDelAreaAbierta($this->get('/oficina/materia-prima')));
     }
 
     public function test_frigorifico_muestra_sus_oficinas_y_no_la_configuracion_administrativa(): void
@@ -54,8 +58,9 @@ class NavegacionOficinasPorDominioTest extends TestCase
             ->assertSee('Prefrío')
             ->assertSee('Estatus operativo')
             ->assertSee('Calendario de embarques')
-            ->assertSee('data-navigation-permissions="ambito_camaras_productos"', false)
-            ->assertDontSee('Configuración de cámaras');
+            ->assertSee('data-navigation-permissions="ambito_camaras_productos"', false);
+
+        $this->assertNotContains('Configuración de cámaras', $this->oficinasDelAreaAbierta($this->get('/oficina/frigorifico/camaras')));
     }
 
     public function test_configuracion_de_camaras_pertenece_a_administracion(): void
@@ -91,8 +96,8 @@ class NavegacionOficinasPorDominioTest extends TestCase
             ->assertSee('data-lobby-domain="consultas"', false)
             ->assertSee('Búsqueda Operacional')
             ->assertSee('Productores SAG / CSG')
-            ->assertSee('Productores Verificados')
-            ->assertDontSee('Digitación de Lotes');
+            ->assertSee('Productores Verificados');
+        $this->assertNotContains('Digitación de Lotes', $this->oficinasDelAreaAbierta($this->get('/oficina/consultas')));
 
         $this->get('/oficina/consultas/busqueda')
             ->assertOk()

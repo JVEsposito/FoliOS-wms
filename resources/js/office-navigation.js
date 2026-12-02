@@ -15,6 +15,7 @@ import {
 } from './shared/office-preferences.js';
 import { FOLIOS_ENTRY_PATH, officeEntryHref, officeHomeHref } from './shared/folios-entry.js';
 import { MENU_ATTRIBUTES, MENU_MEMORY_KEY, menuMemory } from './shared/office-menu-memory.js';
+import { initializeOfficeSidebarAreas } from './shared/office-sidebar-areas.js';
 
 const tokenKey = 'estiba_wms_office_token';
 installOfficeUnexpectedErrorNotice();
@@ -361,8 +362,8 @@ function refreshNavigation() {
         const target = hasSession
             ? firstAccessibleTarget(identity, domainTargets(link))
             : null;
+        // El gajo es un botón que despliega sus oficinas: se oculta si el perfil no habilita ninguna.
         setVisibility(link, Boolean(target));
-        if (target) link.href = target.href;
     });
 
     const activeDomain = document.querySelector('[data-office-shell-header]')?.dataset.activeDomain;
@@ -700,10 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initializeOfficePanelSwitchers();
     initializeOfficeActionMenus();
     scrollToOfficeTarget();
-
-    document.querySelectorAll('[data-domain-key]').forEach((link) => {
-        link.addEventListener('click', () => localStorage.setItem(lastDomainKey, link.dataset.domainKey));
-    });
+    initializeOfficeSidebarAreas();
 });
 
 window.addEventListener('storage', refreshNavigation);

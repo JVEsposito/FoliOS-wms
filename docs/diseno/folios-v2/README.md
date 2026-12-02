@@ -130,7 +130,7 @@ interfaz nueva no fuerza mayúsculas con CSS.
 
 | Componente | Dónde | Especificación |
 |---|---|---|
-| Shell | `<x-office.navigation>`, `office-shell.css` | Menú navy de 248 px (224 px entre 1200 y 1399 px): logo, búsqueda, Operación ahora, seis áreas con su gajo, oficinas del área activa anidadas, identidad al pie. Barra de contexto blanca: temporada, planta, datos, rótulo de servidor opcional, modo oscuro; regla de 3 px del área. |
+| Shell | `<x-office.navigation>`, `office-shell.css` | Menú navy de 248 px (224 px entre 1200 y 1399 px): logo, búsqueda, Operación ahora, seis áreas con su gajo desplegable (ver «Menú lateral» abajo), identidad al pie. Barra de contexto blanca: temporada, planta, datos, rótulo de servidor opcional, modo oscuro; regla de 3 px del área. |
 | Gajo | `<x-folios.gajo area="…">` | SVG de 6 hojas; `.is-area` toma el color del área; `area="operacion"` agranda el centro. |
 | Etiqueta de área | `<x-folios.area-tag area="…">` y `.eyebrow` del encabezado | 28 px de alto, borde 1.5 px `line`, fondo `tint`, texto `text`, gajo de 16 px. |
 | Encabezado de página | `.xxx-heading` existentes, `<x-estiba.heading>` | Etiqueta de área, h1 masthead, bajada en Tinta 2 (máx. 68 ch), acciones a la derecha. Sin fondo ni borde. |
@@ -143,6 +143,25 @@ interfaz nueva no fuerza mayúsculas con CSS.
 | Campo | `input`, `select`, `textarea` | Blanco, borde 1.5 px Borde de campo, radio 6. |
 | Sello de estado | `<x-estiba.signal>` y sellos de cada módulo | 28 px, borde 1.5 px, radio 4, 13 px/700 y forma: éxito/info círculo, atención/reservado/temporal rombo, crítico/bloqueado cuadrado, neutro círculo hueco. Rechazo definitivo: relleno Crítico con texto blanco. |
 | Foco | todo control | Contorno 2 px Frost con separación 2 px. |
+
+**Menú lateral: gajos desplegables.** Cada área es un botón (`aria-expanded`) que abre sus oficinas
+ahí mismo, sin cambiar de pantalla; solo se navega al elegir una oficina. Así se puede abrir el menú
+para recordar qué ofrece otra área sin perder la que se está trabajando.
+
+- El servidor dibuja las oficinas de las seis áreas; el perfil las filtra en el navegador como siempre
+  (`data-navigation-*`). Un área sin oficinas habilitadas oculta su gajo.
+- El área actual parte abierta y marcada (`is-active`, `aria-current`). En Operación ahora todas parten
+  plegadas.
+- Acordeón: abrir un área pliega la que estaba abierta; tocar la abierta la pliega. La lista plegada
+  queda `inert` (sin foco ni lectura de pantalla).
+- Animación (≈0,45 s): las seis hojas del gajo se separan desde el centro por su bisectriz, la hoja
+  del área se adelanta y el centro toma el color `bright` del área; la lista crece con una cascada
+  corta y un filete del color del área. Solo se anima el movimiento: los colores siguen al tema al
+  instante. Con «reducir movimiento» se abre sin animación.
+- Si el área abierta queda bajo el borde del menú, este se desplaza lo justo para mostrarla.
+- Código: `components/office/navigation.blade.php`, `shared/office-sidebar-areas.js`,
+  `office-shell.css` (§ gajos desplegables). Pruebas: `ShellFoliosV2Test`,
+  `tests/JavaScript/OfficeSidebarAreasTest.mjs`, `tests/Browser/OfficeSidebarAreasTest.mjs`.
 
 ## 5. Campo: tablet y PDA
 

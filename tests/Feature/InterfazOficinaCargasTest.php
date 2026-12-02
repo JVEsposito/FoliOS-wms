@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\InspeccionaMenuOficina;
 use Tests\TestCase;
 
 class InterfazOficinaCargasTest extends TestCase
 {
+    use InspeccionaMenuOficina;
+
     public function test_la_oficina_de_cargas_se_encuentra_disponible(): void
     {
         $this->get('/oficina/frigorifico/despacho/cargas')
@@ -15,7 +18,6 @@ class InterfazOficinaCargasTest extends TestCase
             ->assertSee('Crear primera orden')
             ->assertSee('data-active-domain="frigorifico"', false)
             ->assertSee('/oficina/frigorifico/camaras', false)
-            ->assertDontSee('data-office-key="accesos"', false)
             ->assertSee('aria-labelledby="folioAddTitle"', false)
             ->assertSee('availableFolioSelectPage', false)
             ->assertSee('availableFolioPagination', false)
@@ -36,6 +38,8 @@ class InterfazOficinaCargasTest extends TestCase
             ->assertSee('incidentResolutionDialog', false)
             ->assertSee('closeDispatchDialog', false)
             ->assertSee('aria-live="assertive"', false);
+
+        $this->assertArrayNotHasKey('accesos', $this->oficinasDelAreaAbierta($this->get('/oficina/frigorifico/despacho/cargas')));
     }
 
     public function test_la_oficina_operacional_de_camaras_enlaza_el_modulo_de_cargas(): void
@@ -44,9 +48,10 @@ class InterfazOficinaCargasTest extends TestCase
             ->assertOk()
             ->assertSee('data-active-domain="frigorifico"', false)
             ->assertSee('/oficina/frigorifico/despacho/cargas', false)
-            ->assertDontSee('data-office-key="accesos"', false)
             ->assertSee('Consulta la disponibilidad')
             ->assertDontSee('Cargas · próximamente');
+
+        $this->assertArrayNotHasKey('accesos', $this->oficinasDelAreaAbierta($this->get('/oficina/frigorifico/camaras')));
     }
 
     public function test_la_ruta_historica_de_cargas_conserva_compatibilidad(): void

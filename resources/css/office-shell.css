@@ -437,16 +437,121 @@
     box-shadow: inset 3px 0 var(--primary);
 }
 
+/* Gajos desplegables: el área es un botón que abre sus oficinas ahí mismo, sin navegar. Al
+   abrirse, las seis hojas del gajo se separan desde el centro y la hoja del área se adelanta;
+   la lista crece con una cascada corta. Un área a la vez (office-sidebar-areas.js). */
+.estiba-office-sidebar button.estiba-office-domain {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+    appearance: none;
+}
+
+.estiba-office-sidebar button.estiba-office-domain:focus-visible,
+.estiba-office-offices a:focus-visible {
+    outline: 2px solid var(--shell-focus);
+    outline-offset: 1px;
+}
+
+.estiba-office-domain__chevron {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-inline: auto 4px;
+    border-block-start: 2px solid currentColor;
+    border-inline-end: 2px solid currentColor;
+    opacity: .55;
+    transform: rotate(45deg);
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .2s;
+}
+
+.estiba-office-attention-count:not([hidden]) + .estiba-office-domain__chevron { margin-inline-start: 8px; }
+.estiba-office-domain[aria-expanded="true"] .estiba-office-domain__chevron { opacity: .9; transform: rotate(135deg); }
+.estiba-office-domain[aria-expanded="true"]:not(.is-active) { color: var(--shell-strong); }
+
+.estiba-office-domain .folios-gajo { overflow: visible; }
+.estiba-office-domain .folios-gajo__leaf {
+    transform-box: view-box;
+    transform-origin: 16px 16px;
+    /* Solo se anima el movimiento: el color sigue al tema al instante. */
+    transition: transform .45s cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Cada hoja se separa hacia afuera, por la bisectriz de su ángulo (horario desde las 12). */
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(1) { --leaf-x: .8px; --leaf-y: -1.39px; }
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(2) { --leaf-x: 1.6px; --leaf-y: 0px; }
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(3) { --leaf-x: .8px; --leaf-y: 1.39px; }
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(4) { --leaf-x: -.8px; --leaf-y: 1.39px; }
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(5) { --leaf-x: -1.6px; --leaf-y: 0px; }
+.estiba-office-domain .folios-gajo__leaf:nth-of-type(6) { --leaf-x: -.8px; --leaf-y: -1.39px; }
+
+.estiba-office-domain[aria-expanded="true"] .folios-gajo__leaf { transform: translate(var(--leaf-x), var(--leaf-y)); }
+.estiba-office-domain[aria-expanded="true"] .folios-gajo__leaf.is-area {
+    transform: translate(calc(var(--leaf-x) * 1.7), calc(var(--leaf-y) * 1.7)) scale(1.12);
+}
+.estiba-office-domain[aria-expanded="true"]:not(.is-active) .folios-gajo__hub { fill: var(--gajo-bright); }
+
+.estiba-office-offices { --office-area-color: var(--area-bright, var(--shell-line)); }
+.estiba-office-offices[data-office-area-offices="materia-prima"] { --office-area-color: var(--area-materia-prima-bright, var(--eui-area-materia-prima-bright)); }
+.estiba-office-offices[data-office-area-offices="frigorifico"] { --office-area-color: var(--area-frigorifico-bright, var(--eui-area-frigorifico-bright)); }
+.estiba-office-offices[data-office-area-offices="materiales"] { --office-area-color: var(--area-materiales-bright, var(--eui-area-materiales-bright)); }
+.estiba-office-offices[data-office-area-offices="consultas"] { --office-area-color: var(--area-consultas-bright, var(--eui-area-consultas-bright)); }
+.estiba-office-offices[data-office-area-offices="gerencia"] { --office-area-color: var(--area-gerencia-bright, var(--eui-area-gerencia-bright)); }
+.estiba-office-offices[data-office-area-offices="administracion"] { --office-area-color: var(--area-administracion-bright, var(--eui-area-administracion-bright)); }
+
 .estiba-office-offices {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows .35s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .35s;
+}
+
+.estiba-office-domain[aria-expanded="true"] + .estiba-office-offices {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows .35s cubic-bezier(.2, .8, .2, 1), visibility 0s;
+}
+
+.estiba-office-offices__inner {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 4px 0 8px;
+    min-height: 0;
+    overflow: hidden;
+    margin-inline-start: 23px;
+    padding: 4px 0 8px 1px;
+    border-inline-start: 1px solid var(--office-area-color);
+}
+
+.estiba-office-offices :is(a, .estiba-office-subgroup) {
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity .2s, transform .2s, background-color .15s, color .15s;
+}
+
+.estiba-office-domain[aria-expanded="true"] + .estiba-office-offices :is(a, .estiba-office-subgroup) {
+    opacity: 1;
+    transform: none;
+    transition-delay: calc(var(--office-item-index, 0) * 18ms), calc(var(--office-item-index, 0) * 18ms), 0s, 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .estiba-office-domain :is(.folios-gajo__leaf, .estiba-office-domain__chevron),
+    .estiba-office-offices,
+    .estiba-office-domain[aria-expanded="true"] + .estiba-office-offices,
+    .estiba-office-offices :is(a, .estiba-office-subgroup),
+    .estiba-office-domain[aria-expanded="true"] + .estiba-office-offices :is(a, .estiba-office-subgroup) {
+        transition: none;
+    }
 }
 
 .estiba-office-offices a {
     display: block;
-    padding: 6px 12px 6px 48px;
+    padding: 6px 12px 6px 24px;
     border-radius: 6px;
     color: var(--shell-muted);
     font-size: 14.5px;
@@ -465,10 +570,10 @@
     font-weight: 700;
 }
 
-.estiba-office-offices a.is-subgroup-item { padding-left: 58px; }
+.estiba-office-offices a.is-subgroup-item { padding-left: 34px; }
 
 .estiba-office-subgroup {
-    margin: 8px 12px 2px 48px;
+    margin: 8px 12px 2px 24px;
     color: var(--shell-faint);
     font-size: 11px;
     font-weight: 700;

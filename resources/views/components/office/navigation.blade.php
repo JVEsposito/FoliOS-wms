@@ -203,27 +203,35 @@
                 @if ($office === 'operacion-ahora') aria-current="page" @endif
             ><x-folios.gajo area="operacion" /><strong>Operación ahora</strong></a>
         </nav>
-        <nav class="estiba-office-areas" aria-label="Áreas del sistema">
+        {{-- Cada gajo despliega sus oficinas ahí mismo, sin cambiar de pantalla: solo se navega al
+             elegir una oficina. El área actual parte abierta; las demás, plegadas e inertes hasta
+             abrirlas (office-navigation.js, acordeón de un área a la vez). --}}
+        <nav class="estiba-office-areas" aria-label="Áreas del sistema" data-office-areas>
             @foreach ($domains as $domainKey => $definition)
                 @php($isActiveDomain = $domain === $domainKey && $office !== 'operacion-ahora')
-                <a @class(['estiba-office-domain', 'estiba-office-area', 'is-active' => $isActiveDomain])
+                @php($isOpenDomain = $isActiveDomain)
+                @php($domainOffices = array_values(array_filter($offices[$domainKey] ?? [], fn (array $item): bool => $item['key'] !== 'operacion-ahora')))
+                <button type="button"
+                    @class(['estiba-office-domain', 'estiba-office-area', 'is-active' => $isActiveDomain])
                     data-domain-key="{{ $domainKey }}"
                     data-navigation-targets="{{ json_encode($definition['targets'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}"
-                    href="{{ $definition['href'] }}"
+                    aria-expanded="{{ $isOpenDomain ? 'true' : 'false' }}"
+                    aria-controls="officeAreaOffices-{{ $domainKey }}"
                     @if ($isActiveDomain) aria-current="true" @endif
                 ><x-folios.gajo :area="$domainKey" /><strong>{{ $definition['label'] }}</strong>
                     <small class="estiba-office-attention-count" data-office-attention-count="{{ $domainKey }}" hidden></small>
-                </a>
-                @if ($isActiveDomain)
-                    <nav class="estiba-office-offices" aria-label="Oficinas de {{ $activeDomain['label'] }}">
+                    <span class="estiba-office-domain__chevron" aria-hidden="true"></span>
+                </button>
+                <nav class="estiba-office-offices" id="officeAreaOffices-{{ $domainKey }}" data-office-area-offices="{{ $domainKey }}" aria-label="Oficinas de {{ $definition['label'] }}" @unless ($isOpenDomain) inert @endunless>
+                    <div class="estiba-office-offices__inner">
                         @php($currentSection = null)
-                        @foreach ($activeOffices as $officeDefinition)
-                            @continue($officeDefinition['key'] === 'operacion-ahora')
+                        @foreach ($domainOffices as $officeDefinition)
+                            @php($isCurrentOffice = $isOpenDomain && $office === $officeDefinition['key'])
                             @if (($officeDefinition['section'] ?? null) !== $currentSection)
                                 @php($currentSection = $officeDefinition['section'] ?? null)
                                 @if ($currentSection)
                                     {{-- El título del grupo se oculta con sus oficinas cuando el perfil no habilita ninguna. --}}
-                                    @php($sectionOffices = collect($activeOffices)->where('section', $currentSection))
+                                    @php($sectionOffices = collect($domainOffices)->where('section', $currentSection))
                                     @php($sectionModules = $sectionOffices->pluck('module')->unique())
                                     <p data-navigation-permissions="{{ $sectionOffices->flatMap(fn (array $item): array => $item['permissions'])->unique()->implode(',') }}"
                                         data-navigation-module="{{ $sectionModules->count() === 1 ? $sectionModules->first() : '' }}"
@@ -231,19 +239,20 @@
                                 @endif
                             @endif
                             <a @class([
-                                    'is-active' => $office === $officeDefinition['key'],
+                                    'is-active' => $isCurrentOffice,
                                     'is-subgroup-item' => isset($officeDefinition['section']),
                                 ])
                                 data-office-key="{{ $officeDefinition['key'] }}"
-                                data-office-domain="{{ $domain }}"
+                                data-office-domain="{{ $domainKey }}"
                                 data-navigation-permissions="{{ implode(',', $officeDefinition['permissions']) }}"
                                 data-navigation-module="{{ $officeDefinition['module'] }}"
                                 href="{{ $officeDefinition['href'] }}"
-                                @if ($office === $officeDefinition['key']) aria-current="page" @endif
+                                style="--office-item-index: {{ min($loop->index, 16) }}"
+                                @if ($isCurrentOffice) aria-current="page" @endif
                             >{{ $officeDefinition['label'] }}</a>
                         @endforeach
-                    </nav>
-                @endif
+                    </div>
+                </nav>
             @endforeach
         </nav>
         <div class="estiba-office-theme-art" aria-hidden="true"></div>

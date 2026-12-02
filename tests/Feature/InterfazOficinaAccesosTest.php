@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use Tests\Concerns\InspeccionaMenuOficina;
 use Tests\TestCase;
 
 class InterfazOficinaAccesosTest extends TestCase
 {
+    use InspeccionaMenuOficina;
+
     public function test_la_oficina_de_accesos_se_encuentra_disponible(): void
     {
         $this->get('/oficina/accesos')
@@ -38,7 +41,8 @@ class InterfazOficinaAccesosTest extends TestCase
             ->assertSee('createDeviceForm', false)
             ->assertSee('data-active-domain="administracion"', false)
             ->assertSee('/oficina/administracion/camaras', false)
-            ->assertDontSee('data-office-key="cargas"', false)
             ->assertSee('aria-live="assertive"', false);
+
+        $this->assertArrayNotHasKey('cargas', $this->oficinasDelAreaAbierta($this->get('/oficina/accesos')));
     }
 }
