@@ -2,12 +2,10 @@
 
 namespace Tests\Feature\Api;
 
-use App\Enums\CondicionTermicaFolio;
 use App\Enums\EstadoOperacionalFolio;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\PrioridadOperacional;
 use App\Enums\RolUsuario;
-use App\Enums\TipoBulto;
 use App\Enums\TipoMovimiento;
 use App\Enums\TipoPlanOperacional;
 use App\Models\Camara;
@@ -19,7 +17,6 @@ use App\Models\ProcesoPrefrio;
 use App\Models\ProcesoPrefrioFolio;
 use App\Models\TareaCarga;
 use App\Models\TareaMovimiento;
-use App\Models\Temporada;
 use App\Models\TunelPrefrio;
 use App\Models\UbicacionActual;
 use App\Models\User;
@@ -224,25 +221,6 @@ class CerrarCargaAtrasadaApiTest extends TestCase
             'conductor' => 'Juan Soto',
             'motivo' => self::MOTIVO,
             ...$datos,
-        ]);
-    }
-
-    private function folioSinUbicar(string $numero, EstadoOperacionalFolio $estado = EstadoOperacionalFolio::PendienteUbicacion): Folio
-    {
-        return Folio::create([
-            'temporada_id' => Temporada::query()->where('activa', true)->value('id'),
-            'numero_folio' => $numero,
-            'tipo_bulto' => TipoBulto::Pallet,
-            'estado_operacional' => $estado,
-            'condicion_termica' => $estado === EstadoOperacionalFolio::PendientePrefrio
-                ? CondicionTermicaFolio::PendientePrefrio
-                : CondicionTermicaFolio::PrefrioAprobado,
-            'fecha_ingreso' => now(),
-            'activo' => true,
-            'variedad' => 'Santina',
-            'calibre' => '2J',
-            'marca' => 'Marca prueba',
-            'exportadora' => 'Exportadora prueba',
         ]);
     }
 

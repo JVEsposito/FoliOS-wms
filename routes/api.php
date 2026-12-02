@@ -899,6 +899,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/embarques/{embarque}/confirmar', [EmbarqueController::class, 'confirmar']);
         Route::post('/embarques/{embarque}/cancelar', [EmbarqueController::class, 'cancelar']);
         Route::post('/cargas/despacho-directo-prefrio', [CargaController::class, 'registrarDespachoDirectoPrefrio']);
+        Route::post('/cargas/despacho-atrasado', [CargaController::class, 'registrarDespachoAtrasado']);
         Route::post('/cargas', [CargaController::class, 'store']);
         Route::put('/cargas/{carga}', [CargaController::class, 'update']);
         Route::post('/cargas/{carga}/folios', [CargaController::class, 'agregarFolios']);

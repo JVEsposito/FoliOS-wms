@@ -11,6 +11,8 @@ use App\Enums\EstadoIncidenciaCarga;
 use App\Enums\EstadoOperacionalFolio;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\HabilitacionAlmacenamientoFolio;
+use App\Enums\ModalidadSalidaCarga;
+use App\Enums\PrioridadCarga;
 use App\Enums\TipoBulto;
 use App\Enums\TipoEventoCarga;
 use App\Exceptions\ConflictoOperacion;
@@ -23,6 +25,7 @@ use App\Models\CustodiaTemporalManiobra;
 use App\Models\EventoCarga;
 use App\Models\Folio;
 use App\Models\IncidenciaCargaFolio;
+use App\Models\ReservaCargaFolio;
 use App\Models\TareaMovimiento;
 use App\Models\User;
 use App\Services\Autorizacion\AlcanceOperacionalUsuario;
@@ -30,10 +33,12 @@ use App\Services\Estiba\ServicioExclusionPallet;
 use App\Services\InspeccionSag\ServicioExistenciasSag;
 use App\Services\InspeccionSag\ServicioRetencionesLoteSag;
 use App\Services\Planificador\ServicioAdministracionPallets;
+use App\Services\Temporadas\ServicioTemporadaActiva;
 use App\Services\Transiciones\ComandoTransicionOperacional;
 use App\Services\Transiciones\MotorTransicionesOperacionales;
 use Carbon\CarbonImmutable;
 use DomainException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -55,6 +60,8 @@ final class ServicioDespachoAtrasado
         private readonly ServicioTareasCarga $tareasCarga,
         private readonly ServicioPresenciaCargaAnden $presencias,
         private readonly ServicioAdministracionPallets $administracionPallets,
+        private readonly ServicioCarga $cargas,
+        private readonly ServicioTemporadaActiva $temporadaActiva,
     ) {}
 
     /**
@@ -96,6 +103,105 @@ final class ServicioDespachoAtrasado
                 $this->despachar($bloqueada, $asignaciones, $cierre, $payloadHash, $usuario, 'carga_existente');
 
                 return $bloqueada->refresh();
+            });
+    }
+
+    /**
+     * Registra una carga que ya salió y que nunca se consolidó en FoliOS: la crea cerrada, con la
+     * hora real de salida, desde la lista de folios.
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    public function registrar(array $datos, User $usuario): Carga
+    {
+        $this->asegurarAutorizado($usuario);
+        [$cierre, $payload] = $this->datosCierre($datos);
+        $numeros = array_values(array_map(fn ($numero): string => trim((string) $numero), $datos['folios']));
+        $numeroOrden = isset($datos['numero_orden_externa']) && trim((string) $datos['numero_orden_externa']) !== ''
+            ? trim((string) $datos['numero_orden_externa']) : null;
+        $prioridad = PrioridadCarga::tryFrom((string) ($datos['prioridad'] ?? '')) ?? PrioridadCarga::Normal;
+        $payload = [...$payload, 'folios' => $numeros, 'numero_orden_externa' => $numeroOrden, 'prioridad' => $prioridad->value];
+        $payloadHash = $this->hash($payload);
+
+        return $this->transicionar('carga.despacho_atrasado', $usuario, $payload, $cierre, null,
+            function () use ($cierre, $payloadHash, $numeros, $numeroOrden, $prioridad, $usuario): Carga {
+                $temporada = $this->temporadaActiva->obtener(bloquear: true);
+                app(ServicioRetencionesLoteSag::class)->bloquearTemporada($temporada->id);
+                $previa = $this->cierrePrevio($cierre['operacion_id'], $payloadHash);
+                if ($previa) {
+                    return $previa;
+                }
+                if ($numeroOrden !== null && Carga::query()->where('numero_orden_externa', $numeroOrden)->lockForUpdate()->exists()) {
+                    throw new DomainException("Ya existe una carga con el número de orden externa {$numeroOrden}.");
+                }
+
+                $folios = Folio::query()->whereIn('numero_folio', $numeros)->orderBy('id')->lockForUpdate()->get()->keyBy('numero_folio');
+                $reservas = ReservaCargaFolio::query()
+                    ->whereIn('folio_id', $folios->pluck('id'))
+                    ->with('asignacion.carga:id,codigo,estado')
+                    ->orderBy('folio_id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('folio_id');
+                $errores = [];
+                foreach ($numeros as $numero) {
+                    $folio = $folios->get($numero);
+                    if (! $folio) {
+                        $errores[] = ['folio' => $numero, 'codigo' => 'no_existe', 'mensaje' => "El folio {$numero} no existe en FoliOS."];
+                    } elseif ($reserva = $reservas->get($folio->id)) {
+                        $codigo = $reserva->asignacion?->carga?->codigo;
+                        $errores[] = ['folio' => $numero, 'codigo' => 'asignado_otra_carga', 'mensaje' => $codigo
+                            ? "El folio {$numero} ya está en la carga {$codigo}; usa «Cerrar atrasado» en esa carga."
+                            : "El folio {$numero} ya está asignado a otra carga."];
+                    }
+                }
+                if ($errores !== []) {
+                    throw new FoliosCargaInvalidos($errores);
+                }
+
+                try {
+                    $carga = Carga::create([
+                        'temporada_id' => $temporada->id,
+                        'codigo' => $this->cargas->siguienteCodigoBloqueado(),
+                        'numero_orden_externa' => $numeroOrden,
+                        'estado' => EstadoCarga::Pendiente,
+                        'modalidad_salida' => ModalidadSalidaCarga::DesdeCamara,
+                        'prioridad' => $prioridad,
+                        'anden_previsto_id' => $cierre['anden_id'],
+                        'version' => 1,
+                        'creada_por_user_id' => $usuario->id,
+                        'actualizada_por_user_id' => $usuario->id,
+                        'publicada_por_user_id' => $usuario->id,
+                        'publicada_at' => $cierre['salida_at'],
+                    ]);
+                } catch (QueryException $exception) {
+                    if ($exception->getCode() === '23000') {
+                        throw new ConflictoOperacion('El despacho atrasado chocó con otra carga registrada al mismo tiempo. Reintenta.', previous: $exception);
+                    }
+                    throw $exception;
+                }
+                $this->evento($carga, TipoEventoCarga::Creada, $usuario, datos: [
+                    'despacho_atrasado' => true,
+                    'salida_ocurrida_at' => $cierre['salida_at']->toAtomString(),
+                ]);
+
+                foreach ($numeros as $numero) {
+                    $folio = $folios[$numero];
+                    $asignacion = CargaFolio::create([
+                        'carga_id' => $carga->id,
+                        'folio_id' => $folio->id,
+                        'estado' => EstadoCargaFolio::Pendiente,
+                        'asignado_por_user_id' => $usuario->id,
+                        'asignado_at' => $cierre['salida_at'],
+                    ]);
+                    ReservaCargaFolio::create(['folio_id' => $folio->id, 'carga_folio_id' => $asignacion->id]);
+                    $this->evento($carga, TipoEventoCarga::FolioAsignado, $usuario, $folio, ['despacho_atrasado' => true]);
+                }
+
+                $asignaciones = CargaFolio::query()->where('carga_id', $carga->id)->orderBy('folio_id')->lockForUpdate()->get();
+                $this->despachar($carga, $asignaciones, $cierre, $payloadHash, $usuario, 'nuevo');
+
+                return $carga->refresh();
             });
     }
 

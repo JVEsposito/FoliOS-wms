@@ -17,6 +17,7 @@ use App\Http\Requests\CambiarFolioCargaRequest;
 use App\Http\Requests\CerrarCargaAtrasadaRequest;
 use App\Http\Requests\CrearCargaRequest;
 use App\Http\Requests\FinalizarPresenciaCargaAndenRequest;
+use App\Http\Requests\RegistrarDespachoAtrasadoRequest;
 use App\Http\Requests\RegistrarDespachoDirectoPrefrioRequest;
 use App\Http\Requests\RegistrarPresenciaCargaAndenRequest;
 use App\Http\Requests\RegistrarRetornoCargaRequest;
@@ -374,6 +375,17 @@ class CargaController extends Controller
         return (new CargaResource($this->cargarDetalle($carga)))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function registrarDespachoAtrasado(
+        RegistrarDespachoAtrasadoRequest $request,
+        ServicioDespachoAtrasado $servicio,
+    ): JsonResponse {
+        $carga = $servicio->registrar($request->validated(), $request->user());
+
+        return (new CargaResource($this->cargarDetalle($carga)))
+            ->response()
+            ->setStatusCode($carga->wasRecentlyCreated ? Response::HTTP_CREATED : Response::HTTP_OK);
     }
 
     public function cerrarAtrasado(
