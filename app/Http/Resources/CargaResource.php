@@ -148,6 +148,8 @@ class CargaResource extends JsonResource
                 'conductor' => $this->conductor,
                 'observacion' => $this->observacion_cierre,
                 'datos_embarque' => $this->datos_embarque_cierre,
+                'administrativo' => (bool) $this->cierre_administrativo,
+                'motivo_administrativo' => $this->motivo_cierre_administrativo,
                 'cerrada_at' => $this->cerrada_at->toAtomString(),
                 ...app(CalendarioOperativo::class)->datos($this->cerrada_at),
                 'registrada_at' => $this->cierre_registrado_at?->toAtomString(),

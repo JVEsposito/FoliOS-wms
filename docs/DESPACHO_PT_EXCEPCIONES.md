@@ -177,3 +177,8 @@ incidencias abiertas y si la carga está lista para cerrar.
 El reporte «Despachos de producto terminado» filtraba pallets `en_anden`, pero
 el cierre los deja `despachado`: las cargas cerradas no aparecían. Ahora lee
 `despachado` (y `en_anden` para cierres antiguos).
+
+## Despacho atrasado (regularización administrativa)
+
+Cuando el camión salió antes de que la carga se consolidara en FoliOS, administración la registra
+con la hora real y sin pasar los pallets por cámara: ver [DESPACHO_ATRASADO.md](DESPACHO_ATRASADO.md).

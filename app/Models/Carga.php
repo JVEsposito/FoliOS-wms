@@ -45,6 +45,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'patente',
     'conductor',
     'observacion_cierre',
+    'cierre_administrativo',
+    'motivo_cierre_administrativo',
     'datos_embarque_cierre',
     'cerrada_por_user_id',
     'cerrada_at',
@@ -167,6 +169,7 @@ class Carga extends Model implements PerteneceATemporada
             'retornada_at' => 'datetime',
             'cerrada_at' => 'datetime',
             'cierre_registrado_at' => 'datetime',
+            'cierre_administrativo' => 'boolean',
             'datos_embarque_cierre' => 'array',
         ];
     }

@@ -2,6 +2,8 @@
 
 namespace Tests\Concerns;
 
+use App\Enums\CondicionTermicaFolio;
+use App\Enums\EstadoOperacionalFolio;
 use App\Enums\RolUsuario;
 use App\Enums\TipoBulto;
 use App\Models\Anden;
@@ -11,6 +13,7 @@ use App\Models\CargaFolio;
 use App\Models\Dispositivo;
 use App\Models\Folio;
 use App\Models\Posicion;
+use App\Models\Temporada;
 use App\Models\User;
 use App\Services\Cargas\ServicioCarga;
 use App\Services\Estiba\ServicioMovimientoEstiba;
@@ -136,5 +139,25 @@ trait PreparaDespachoFrigorifico
         $this->app['auth']->forgetGuards();
 
         return $this->withToken($token);
+    }
+
+    /** Pallet de la temporada activa que FoliOS nunca ubicó en cámara (p. ej. replicado tarde). */
+    protected function folioSinUbicar(string $numero, EstadoOperacionalFolio $estado = EstadoOperacionalFolio::PendienteUbicacion): Folio
+    {
+        return Folio::create([
+            'temporada_id' => Temporada::query()->where('activa', true)->value('id'),
+            'numero_folio' => $numero,
+            'tipo_bulto' => TipoBulto::Pallet,
+            'estado_operacional' => $estado,
+            'condicion_termica' => $estado === EstadoOperacionalFolio::PendientePrefrio
+                ? CondicionTermicaFolio::PendientePrefrio
+                : CondicionTermicaFolio::PrefrioAprobado,
+            'fecha_ingreso' => now(),
+            'activo' => true,
+            'variedad' => 'Santina',
+            'calibre' => '2J',
+            'marca' => 'Marca prueba',
+            'exportadora' => 'Exportadora prueba',
+        ]);
     }
 }

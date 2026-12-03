@@ -1700,7 +1700,8 @@ class ServicioCarga
         return $numeros->all();
     }
 
-    private function siguienteCodigoBloqueado(): string
+    /** Siguiente código CAR-*; debe llamarse dentro de la transacción que crea la carga. */
+    public function siguienteCodigoBloqueado(): string
     {
         $ultimoNumero = DB::table('secuencias_documentos')
             ->where('clave', 'cargas')

@@ -21,6 +21,7 @@ enum TipoEventoCarga: string
     case FolioDespachado = 'folio_despachado';
     case CierreDespacho = 'cierre_despacho';
     case DespachoDirectoPrefrio = 'despacho_directo_prefrio';
+    case DespachoAtrasado = 'despacho_atrasado';
     case CamionEnAnden = 'camion_en_anden';
     case CamionFueraAnden = 'camion_fuera_anden';
     case Cancelada = 'cancelada';

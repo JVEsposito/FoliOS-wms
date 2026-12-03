@@ -146,6 +146,16 @@ const elements = {
     directFolioList: byId('directFolioList'),
     directFolioPagination: byId('directFolioPagination'),
     directError: byId('directDispatchError'),
+    lateDispatch: byId('lateDispatchButton'),
+    lateClose: byId('lateCloseButton'),
+    lateDialog: byId('lateDispatchDialog'),
+    lateForm: byId('lateDispatchForm'),
+    lateDock: byId('lateDockSelect'),
+    lateTitle: byId('lateDispatchTitle'),
+    lateIntro: byId('lateDispatchIntro'),
+    lateError: byId('lateDispatchError'),
+    lateFolioErrors: byId('lateDispatchFolioErrors'),
+    lateSubmit: byId('lateDispatchSubmit'),
     loading: byId('officeLoading'),
     loadingText: byId('officeLoadingText'),
     toasts: byId('officeToasts'),
@@ -211,6 +221,7 @@ const state = {
     docks: [],
     availableFolios: [],
     directFolios: [],
+    lateOperation: null,
     incidents: [],
     replacements: [],
     loadPagination: emptyPagination(25),
@@ -393,6 +404,26 @@ function showApp() {
         'is-hidden',
         !canManage || state.identity?.puede_cerrar_despacho_frigorifico !== true,
     );
+    elements.lateDispatch.classList.toggle('is-hidden', !canManage || !canRegularizeDispatch());
+}
+
+// Despacho atrasado: solo administración (regularización cuando el camión salió antes de
+// consolidar la carga en FoliOS). El servidor vuelve a validar el permiso.
+function canRegularizeDispatch(identity = state.identity) {
+    return identity?.puede_regularizar_despacho_frigorifico === true;
+}
+
+function canLateClose(load, identity = state.identity) {
+    return canRegularizeDispatch(identity)
+        && Boolean(load)
+        && !['cerrada', 'cancelada', 'retornada', 'retorno_parcial'].includes(load.estado)
+        && Number(load.total_folios || 0) > 0;
+}
+
+function lateDispatchBadge(load) {
+    return load?.cierre?.administrativo
+        ? '<span class="late-dispatch-badge" data-late-dispatch-badge title="Despacho atrasado registrado por administración">Regularizada</span>'
+        : '';
 }
 
 function statusText(value) {
@@ -585,7 +616,7 @@ function renderCatalog() {
                 <div class="load-card__line load-card__line--main">
                     <span class="load-card__code folios-codigo">${officeCode(load.codigo, escapeHtml, 3)}</span>
                     <span class="load-card__external">${escapeHtml(loadReferenceText(load))}</span>
-                    ${loadStatus(load)}
+                    ${loadStatus(load)}${lateDispatchBadge(load)}
                 </div>
                 <div class="load-card__line load-card__line--detail">
                     <span class="load-card__distribution">${escapeHtml(distributionText(load))}</span>
@@ -957,6 +988,7 @@ function renderCommands(load) {
     elements.publish.classList.toggle('is-hidden', !draft);
     elements.closeDispatch.classList.toggle('is-hidden', !canCloseDispatch(load));
     elements.closeDispatch.disabled = !canOpenCloseDispatch(load);
+    elements.lateClose.classList.toggle('is-hidden', !canLateClose(load));
     elements.returnButton.classList.toggle('is-hidden', !canReturn(load));
     elements.truckDock.classList.toggle('is-hidden', !canManageTruckPresence(load));
     elements.truckDock.textContent = load.camion_en_anden ? 'Liberar andén' : 'Camión en andén';
@@ -995,7 +1027,10 @@ function renderCommands(load) {
         elements.folioTableHint.textContent = 'Los pallets retornados conservan su folio y vuelven a cámara con una tarea del planificador.';
     } else if (load.estado === 'cerrada') {
         elements.commandTitle.textContent = `Despacho cerrado · ${load.cierre?.patente || 'sin patente'}`;
-        elements.commandDescription.textContent = `${load.cierre?.conductor || 'Conductor no informado'} · salida física ${formatDate(load.cierre?.cerrada_at)} · registro ${formatDate(load.cierre?.registrada_at)}`;
+        elements.commandDescription.textContent = [
+            load.cierre?.administrativo ? `Regularizada por ${load.cierre?.cerrada_por?.nombre || 'administración'}: ${load.cierre?.motivo_administrativo || 'sin motivo'}` : null,
+            `${load.cierre?.conductor || 'Conductor no informado'} · salida física ${formatDate(load.cierre?.cerrada_at)} · registro ${formatDate(load.cierre?.registrada_at)}`,
+        ].filter(Boolean).join(' · ');
         elements.folioTableHint.textContent = load.modalidad_salida === 'directa_prefrio'
             ? 'Registro histórico de salida directa desde Prefrío, sin ubicación ficticia.'
             : 'Registro histórico de los folios despachados.';
@@ -2129,6 +2164,117 @@ elements.directForm.addEventListener('submit', async (event) => {
         toast(`${response.data.codigo}: salida directa de ${folios.length} folios registrada con hora física ${formatDate(occurredAt)}.`);
     } catch (error) {
         elements.directError.textContent = error.message;
+    } finally {
+        setBusy(false);
+    }
+});
+
+function populateLateDockOptions(selectedId = '') {
+    elements.lateDock.innerHTML = [
+        '<option value="">Selecciona un andén</option>',
+        ...state.docks.map((dock) => `
+            <option value="${escapeHtml(dock.id)}"${dock.id === selectedId ? ' selected' : ''}>
+                ${escapeHtml(dock.codigo)} · ${escapeHtml(dock.nombre)}
+            </option>
+        `),
+    ].join('');
+}
+
+function showLateFolioErrors(errors = []) {
+    elements.lateFolioErrors.innerHTML = errors.map((error) => `
+        <li data-late-folio-error="${escapeHtml(error.folio)}"><strong>${escapeHtml(error.folio)}</strong> ${escapeHtml(error.mensaje)}</li>
+    `).join('');
+    elements.lateFolioErrors.classList.toggle('is-hidden', errors.length === 0);
+}
+
+function openLateDispatchDialog(load = null) {
+    const mode = load ? 'carga' : 'nuevo';
+    elements.lateForm.reset();
+    elements.lateDialog.dataset.mode = mode;
+    elements.lateDialog.dataset.loadId = load?.id || '';
+    elements.lateError.textContent = '';
+    showLateFolioErrors();
+    state.lateOperation = null;
+    elements.lateDialog.querySelectorAll('[data-late-only]').forEach((field) => {
+        field.classList.toggle('is-hidden', field.dataset.lateOnly !== mode);
+    });
+    elements.lateTitle.textContent = load ? 'Cerrar carga atrasada' : 'Registrar despacho atrasado';
+    elements.lateIntro.textContent = load
+        ? `${load.codigo}: el camión ya salió. Todos sus pallets quedan despachados con la hora real, sin pasar por cámara; si figuraban ubicados, su posición se libera.`
+        : 'Para cargas que ya salieron y no alcanzaron a consolidarse en FoliOS. Los pallets no pasan por cámara: si figuraban ubicados, su posición se libera.';
+    elements.lateSubmit.innerHTML = `${load ? 'Cerrar carga atrasada' : 'Registrar despacho atrasado'} <span>→</span>`;
+    populateLateDockOptions(load?.camion_en_anden?.anden?.id || load?.anden_previsto?.id || '');
+    if (load?.camion_en_anden?.patente) elements.lateForm.elements.patente.value = load.camion_en_anden.patente;
+    elements.lateForm.elements.ocurrido_at.value = localDateTimeValue();
+    elements.lateDialog.showModal();
+    (load ? elements.lateForm.elements.patente : elements.lateForm.elements.folios).focus();
+}
+
+elements.lateDispatch.addEventListener('click', () => {
+    if (canRegularizeDispatch()) openLateDispatchDialog();
+});
+
+elements.lateClose.addEventListener('click', () => {
+    if (canLateClose(state.selected)) openLateDispatchDialog(state.selected);
+});
+
+elements.lateForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const mode = elements.lateDialog.dataset.mode;
+    const form = new FormData(elements.lateForm);
+    const folios = [...new Set(String(form.get('folios') || '').split(/[\s,;]+/).map((value) => value.trim()).filter(Boolean))];
+    const occurredAt = localDateTimeToIso(String(form.get('ocurrido_at') || ''));
+    const body = {
+        ocurrido_at: occurredAt,
+        anden_id: String(form.get('anden_id') || '').trim(),
+        patente: String(form.get('patente') || '').trim().toUpperCase(),
+        conductor: String(form.get('conductor') || '').trim(),
+        motivo: String(form.get('motivo') || '').trim(),
+        observacion: String(form.get('observacion') || '').trim() || null,
+    };
+    if (mode === 'nuevo') {
+        body.folios = folios;
+        body.numero_orden_externa = String(form.get('numero_orden_externa') || '').trim() || null;
+    }
+    elements.lateError.textContent = '';
+    showLateFolioErrors();
+
+    if (mode === 'nuevo' && (folios.length < 1 || folios.length > 26)) {
+        elements.lateError.textContent = 'Indica entre 1 y 26 folios.';
+        return;
+    }
+    if (!body.anden_id || !body.patente || !body.conductor || !occurredAt) {
+        elements.lateError.textContent = 'Andén, patente, conductor y fecha y hora real de salida son obligatorios.';
+        return;
+    }
+    if (new Date(occurredAt).getTime() > Date.now()) {
+        elements.lateError.textContent = 'La fecha y hora real de salida no puede estar en el futuro.';
+        return;
+    }
+    if (body.motivo.length < 10) {
+        elements.lateError.textContent = 'Explica el motivo de la regularización (al menos 10 caracteres).';
+        return;
+    }
+
+    // Un reintento con los mismos datos (p. ej. tras perder la conexión) reutiliza el UUID.
+    const key = JSON.stringify([mode, elements.lateDialog.dataset.loadId, body]);
+    if (state.lateOperation?.key !== key) state.lateOperation = { key, id: operationId() };
+    const path = mode === 'carga'
+        ? `/api/cargas/${encodeURIComponent(elements.lateDialog.dataset.loadId)}/cerrar-atrasado`
+        : '/api/cargas/despacho-atrasado';
+
+    setBusy(true, mode === 'carga' ? 'Cerrando carga atrasada…' : 'Registrando despacho atrasado…');
+    try {
+        const response = await api(path, { method: 'POST', body: JSON.stringify({ operacion_id: state.lateOperation.id, ...body }) });
+        elements.lateDialog.close();
+        state.lateOperation = null;
+        state.incidents = [];
+        syncLoad(response.data);
+        await loadCatalog(1);
+        toast(`${response.data.codigo}: despacho atrasado registrado con salida real ${formatDate(occurredAt)}.`);
+    } catch (error) {
+        elements.lateError.textContent = error.message;
+        showLateFolioErrors(Array.isArray(error?.data?.errores) ? error.data.errores : []);
     } finally {
         setBusy(false);
     }

@@ -1656,3 +1656,37 @@ button:disabled {
 .return-load-folios legend { padding: 0 4px; color: var(--muted); font-size: .72rem; font-weight: 900; }
 .return-load-folios > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; }
 .return-load-folio { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: .78rem; }
+
+/* Despacho atrasado (regularización administrativa): sello en la bandeja y folios rechazados. */
+.late-dispatch-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    margin-inline-start: 6px;
+    padding: 1px 7px;
+    border: 1px solid var(--eui-signal-warning-border, #E0A47A);
+    border-radius: 999px;
+    background: var(--eui-signal-warning-surface, #FDF3EC);
+    color: var(--eui-signal-warning-text, #B4500B);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    white-space: nowrap;
+}
+
+.late-dispatch-errors {
+    display: grid;
+    gap: 4px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--eui-signal-warning-border, #E0A47A);
+    border-radius: 8px;
+    background: var(--eui-signal-warning-surface, #FDF3EC);
+    color: var(--eui-signal-warning-text, #B4500B);
+    font-size: .86rem;
+    list-style: none;
+}
+
+.late-dispatch-errors strong {
+    margin-inline-end: 6px;
+}
