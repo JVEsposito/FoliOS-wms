@@ -222,7 +222,7 @@ final class ServicioDespachoAtrasado
 
         $folios = Folio::query()->whereKey($asignaciones->pluck('folio_id')->all())
             ->orderBy('id')->lockForUpdate()
-            ->with(['ubicacionActual.camara:id,codigo', 'ubicacionActual.posicion:id,etiqueta', 'procesosPrefrio'])
+            ->with(['ubicacionActual.camara:id,codigo', 'ubicacionActual.posicion:id,etiqueta', 'procesosPrefrio.proceso:id,estado,finalizado_at'])
             ->get()->keyBy('id');
         foreach ($asignaciones as $asignacion) {
             $asignacion->setRelation('folio', $folios[$asignacion->folio_id]);
@@ -264,6 +264,7 @@ final class ServicioDespachoAtrasado
             $ubicacion = $folio->ubicacionActual;
             $estadoPrevio = $asignacion->estado;
             $folio->procesosPrefrio
+                ->filter(fn ($proceso): bool => $proceso->tieneAprobacion())
                 ->sortByDesc(fn ($proceso) => $proceso->fechaResultado())
                 ->first()
                 ?->confirmarRetiroSiParcial($usuario, $salidaAt);
@@ -355,14 +356,18 @@ final class ServicioDespachoAtrasado
         if ($conIncidencia) {
             return ['codigo' => 'incidencia_abierta', 'mensaje' => "El folio {$numero} tiene una incidencia abierta en la carga. Resuélvela primero."];
         }
-        if ($folio->procesosPrefrio->contains(fn ($proceso): bool => in_array($proceso->estado?->value, ['cargado', 'en_proceso'], true))) {
+        // Sigue ocupando una posición de túnel sin resultado aprobado (cargado, en proceso, retenido
+        // o a reproceso): despacharlo dejaría un pallet fantasma en Prefrío. Un aprobado que aún no
+        // se retira sí sale, como en la salida directa.
+        if ($folio->procesosPrefrio->contains(fn ($proceso): bool => $proceso->ocupaPosicion() && ! $proceso->tieneAprobacion())) {
             return ['codigo' => 'en_tunel_prefrio', 'mensaje' => "El folio {$numero} sigue en un túnel de Prefrío. Cierra o retira primero su Prefrío."];
         }
         if ($this->tieneTareaIniciada($folio)) {
             return ['codigo' => 'tarea_iniciada', 'mensaje' => "El folio {$numero} tiene un movimiento en curso en una tablet. Termínalo o cancélalo antes."];
         }
 
-        $terminoPrefrio = $folio->procesosPrefrio->map(fn ($proceso) => $proceso->fechaResultado())->filter()->sortDesc()->first();
+        $terminoPrefrio = $folio->procesosPrefrio->filter(fn ($proceso): bool => $proceso->tieneAprobacion())
+            ->map(fn ($proceso) => $proceso->fechaResultado())->filter()->sortDesc()->first();
         if ($terminoPrefrio && $salidaAt->lt($terminoPrefrio)) {
             return ['codigo' => 'salida_antes_prefrio', 'mensaje' => sprintf(
                 'La salida del folio %s no puede ser anterior al término de su Prefrío (%s).', $numero, CarbonImmutable::instance($terminoPrefrio)->format('d-m-Y H:i'))];

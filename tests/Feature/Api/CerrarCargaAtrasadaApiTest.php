@@ -128,6 +128,33 @@ class CerrarCargaAtrasadaApiTest extends TestCase
         $this->assertSame('pendiente', $carga->refresh()->estado->value);
     }
 
+    public function test_rechaza_pallet_que_sigue_en_tunel_con_reproceso_pendiente(): void
+    {
+        $ctx = $this->crearContextoFrio(1, 'ATRREP');
+        $enTunel = $this->folioSinUbicar('ATR-REP-01', EstadoOperacionalFolio::PendientePrefrio);
+        $this->cargarEnTunel($ctx['administrador'], $enTunel, estadoFolio: 'requiere_reproceso', estadoProceso: 'pendiente_verificacion');
+        $carga = $this->crearCargaPublicada($ctx['despachador'], $ctx['anden'], [$enTunel]);
+
+        $this->cerrar($ctx['administrador'], $carga, ['anden_id' => $ctx['anden']->id])
+            ->assertUnprocessable()
+            ->assertJsonPath('errores.0.codigo', 'en_tunel_prefrio');
+    }
+
+    public function test_acepta_pallet_aprobado_parcialmente_y_confirma_su_retiro_del_tunel(): void
+    {
+        $ctx = $this->crearContextoFrio(1, 'ATRPAR');
+        $aprobado = $this->folioSinUbicar('ATR-PAR-01');
+        $asignacionTunel = $this->cargarEnTunel($ctx['administrador'], $aprobado, estadoFolio: 'aprobado',
+            finalizadoParcialAt: now()->subHours(2)->startOfMinute());
+        $carga = $this->crearCargaPublicada($ctx['despachador'], $ctx['anden'], [$aprobado]);
+        $salida = now()->toImmutable()->subHour()->startOfMinute();
+
+        $this->cerrar($ctx['administrador'], $carga, ['anden_id' => $ctx['anden']->id, 'ocurrido_at' => $salida->toAtomString()])
+            ->assertOk();
+
+        $this->assertSame($salida->toAtomString(), $asignacionTunel->refresh()->retirado_at?->toImmutable()->toAtomString());
+    }
+
     public function test_rechaza_salida_anterior_al_envio_al_anden_registrado(): void
     {
         $ctx = $this->crearContextoFrio(1, 'ATRAND');
@@ -224,8 +251,13 @@ class CerrarCargaAtrasadaApiTest extends TestCase
         ]);
     }
 
-    private function cargarEnTunel(User $usuario, Folio $folio): void
-    {
+    private function cargarEnTunel(
+        User $usuario,
+        Folio $folio,
+        string $estadoFolio = 'cargado',
+        string $estadoProceso = 'en_proceso',
+        ?\DateTimeInterface $finalizadoParcialAt = null,
+    ): ProcesoPrefrioFolio {
         $tunel = TunelPrefrio::create([
             'codigo' => 'TUN-ATR', 'nombre' => 'Túnel atrasado', 'capacidad_posiciones' => 1, 'setpoint_habitual' => -1.5,
             'estado_administrativo' => 'activo', 'estado_tecnico' => 'operativo', 'version_configuracion' => 1, 'creado_por_user_id' => $usuario->id,
@@ -233,13 +265,15 @@ class CerrarCargaAtrasadaApiTest extends TestCase
         $posicion = PosicionTunelPrefrio::create(['tunel_prefrio_id' => $tunel->id, 'numero' => 1, 'etiqueta' => 'TUN-ATR-P1', 'activa' => true]);
         $proceso = ProcesoPrefrio::create([
             'temporada_id' => $folio->temporada_id, 'codigo' => 'PFR-ATR', 'operacion_id' => (string) Str::uuid(),
-            'payload_hash' => hash('sha256', 'prefrio-atrasado'), 'tunel_prefrio_id' => $tunel->id, 'estado' => 'en_proceso',
+            'payload_hash' => hash('sha256', 'prefrio-atrasado'), 'tunel_prefrio_id' => $tunel->id, 'estado' => $estadoProceso,
             'setpoint' => -1.5, 'version' => 2, 'creado_por_user_id' => $usuario->id, 'iniciado_por_user_id' => $usuario->id,
-            'iniciado_at' => now()->subHours(2),
+            'iniciado_at' => now()->subHours(3),
         ]);
-        ProcesoPrefrioFolio::create([
+
+        return ProcesoPrefrioFolio::create([
             'proceso_prefrio_id' => $proceso->id, 'folio_id' => $folio->id, 'posicion_tunel_prefrio_id' => $posicion->id,
-            'estado' => 'cargado', 'temperatura_inicial' => 8.5, 'cargado_at' => now()->subHours(2), 'cargado_por_user_id' => $usuario->id,
+            'estado' => $estadoFolio, 'temperatura_inicial' => 8.5, 'cargado_at' => now()->subHours(3), 'cargado_por_user_id' => $usuario->id,
+            'finalizado_parcial_at' => $finalizadoParcialAt,
         ]);
     }
 
