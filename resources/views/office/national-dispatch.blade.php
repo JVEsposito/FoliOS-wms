@@ -78,6 +78,7 @@
                         <select id="nationalView">
                             <option value="pendiente">Pendientes de despacho</option>
                             <option value="despachada">Historial de salidas</option>
+                            <option value="devuelta">Devueltas a exportación</option>
                         </select>
                     </label>
                 </div>
@@ -109,6 +110,28 @@
                 <p class="national-error" id="nationalListError" role="alert"></p>
             </x-folios.bandeja>
         </div>
+
+        {{-- Devolver una partida pendiente a exportación. Si la separación agotó el folio, vuelve con
+             su número; si quedaban cajas del original en planta, vuelve como folio nuevo con el número
+             de su etiqueta. Ver docs/DESPACHO_NACIONAL_DEVOLUCION.md. --}}
+        <dialog class="national-return" id="nationalReturnDialog" aria-labelledby="nationalReturnTitle">
+            <form id="nationalReturnForm" class="national-form" method="dialog" novalidate>
+                <h3 id="nationalReturnTitle">Devolver a exportación</h3>
+                <p id="nationalReturnSummary"></p>
+                <label id="nationalReturnNumber">Número del folio nuevo
+                    <input name="numero_folio" maxlength="100" autocomplete="off" placeholder="Escanea o digita la etiqueta nueva">
+                </label>
+                <label>Motivo de la devolución
+                    <textarea name="motivo" minlength="10" maxlength="500" rows="3" required placeholder="Ej.: el cliente nacional no tomó la partida"></textarea>
+                </label>
+                <p class="national-return__help">El pallet queda en la bandeja de reingreso a cámara para que se ubique.</p>
+                <p class="national-error" id="nationalReturnError" role="alert"></p>
+                <div class="national-actions">
+                    <button type="button" class="secondary-button" id="nationalReturnCancel">Cancelar</button>
+                    <button type="submit" class="primary-button">Devolver partida</button>
+                </div>
+            </form>
+        </dialog>
     </main>
 </body>
 </html>

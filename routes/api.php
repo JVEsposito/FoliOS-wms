@@ -879,6 +879,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', [DespachoNacionalPtController::class, 'index']);
         Route::get('/folio', [DespachoNacionalPtController::class, 'folio'])->middleware('can:gestionar-cargas');
         Route::post('/partidas', [DespachoNacionalPtController::class, 'separar'])->middleware('can:gestionar-cargas');
+        Route::post('/partidas/{partida}/devolver', [DespachoNacionalPtController::class, 'devolver'])->middleware('can:gestionar-cargas');
         Route::post('/despachos', [DespachoNacionalPtController::class, 'despachar'])->middleware('can:cerrar-despacho-nacional-pt');
     });
     Route::get('/cargas/folios-disponibles', [CargaController::class, 'foliosDisponibles'])

@@ -8,6 +8,7 @@ use App\Enums\EstadoLoteInspeccionSag;
 use App\Enums\EstadoOperacionalFolio;
 use App\Enums\EstadoTareaMovimiento;
 use App\Enums\HabilitacionAlmacenamientoFolio;
+use App\Enums\OrigenReingresoCamara;
 use App\Enums\TipoBulto;
 use App\Exceptions\ConflictoOperacion;
 use App\Models\Camara;
@@ -16,6 +17,7 @@ use App\Models\Folio;
 use App\Models\Pais;
 use App\Models\PartidaNacionalPt;
 use App\Models\User;
+use App\Services\Cargas\ServicioReingresoCamara;
 use App\Services\InspeccionSag\ServicioExistenciasSag;
 use App\Services\InspeccionSag\ServicioRetencionesLoteSag;
 use App\Services\Temporadas\ServicioTemporadaActiva;
@@ -154,7 +156,7 @@ class ServicioDespachoNacionalPt
 
                     return $existente;
                 }
-                if ($partidas->count() !== count($ids) || $partidas->contains(fn ($partida): bool => $partida->despacho_id !== null)) {
+                if ($partidas->count() !== count($ids) || $partidas->contains(fn ($partida): bool => $partida->despacho_id !== null || $partida->devuelta_at !== null)) {
                     throw new ConflictoOperacion('Una partida ya salió o cambió. Actualiza la bandeja antes de confirmar.');
                 }
                 if ($partidas->pluck('temporada_id')->unique()->count() !== 1) {
@@ -191,6 +193,103 @@ class ServicioDespachoNacionalPt
 
             return $existente;
         }
+    }
+
+    /**
+     * Devuelve a exportación una partida que no salió. Si la separación agotó el folio, vuelve el
+     * mismo folio con su número; si quedaban cajas del original en planta, las cajas vuelven como un
+     * folio nuevo (cambio de folio del MN-) y el original no se toca. En ambos casos el pallet entra
+     * a la bandeja de reingreso a cámara. Ver docs/DESPACHO_NACIONAL_DEVOLUCION.md.
+     *
+     * @param  array{operacion_id: string, motivo: string, numero_folio?: string|null}  $datos
+     */
+    public function devolver(PartidaNacionalPt $partida, array $datos, User $usuario): PartidaNacionalPt
+    {
+        $id = $datos['operacion_id'];
+        $motivo = trim($datos['motivo']);
+        $numeroNuevo = filled($datos['numero_folio'] ?? null) ? mb_strtoupper(trim($datos['numero_folio'])) : null;
+        $hash = $this->huella([$partida->id, $motivo, $numeroNuevo]);
+
+        return DB::transaction(function () use ($partida, $id, $motivo, $numeroNuevo, $hash, $usuario): PartidaNacionalPt {
+            $temporada = $this->temporadas->buscarConBloqueoCompartido();
+            $partida = PartidaNacionalPt::query()->lockForUpdate()->findOrFail($partida->id);
+            if ($partida->operacion_devolucion_id !== null) {
+                if ($partida->operacion_devolucion_id !== $id) {
+                    throw new DomainException('La partida ya fue devuelta.');
+                }
+                if (! hash_equals((string) $partida->devolucion_payload_hash, $hash)) {
+                    throw new ConflictoOperacion('El identificador de la operación ya fue utilizado con otros datos.');
+                }
+
+                return $partida->load(['folioDevuelto:id,numero_folio', 'devueltaPor:id,name']);
+            }
+            if (PartidaNacionalPt::query()->where('operacion_devolucion_id', $id)->exists()) {
+                throw new ConflictoOperacion('El identificador de la operación ya fue utilizado en otra partida.');
+            }
+            if ($partida->despacho_id !== null) {
+                throw new DomainException('La partida ya salió a mercado nacional; no se puede devolver desde aquí.');
+            }
+            if ($temporada === null || $partida->temporada_id !== $temporada->id) {
+                throw new DomainException('Solo se devuelven partidas de la temporada activa.');
+            }
+
+            $folio = Folio::query()->lockForUpdate()->findOrFail($partida->folio_id);
+            if ($folio->activo || $folio->estado_operacional !== EstadoOperacionalFolio::Bloqueado
+                || (int) data_get($folio->datos_externos, 'cantidad_cajas') !== $partida->cajas
+                || $folio->ubicacionActual()->exists()) {
+                throw new ConflictoOperacion('Cambió el estado o saldo de la partida '.$partida->snapshot['folio_nacional'].'. Revisa su trazabilidad.');
+            }
+
+            // Folio agotado: la separación se llevó el folio completo y vuelve con su número.
+            $completa = $partida->folio_id === $partida->folio_origen_id;
+            if ($completa && $numeroNuevo !== null) {
+                throw new DomainException('El folio estaba agotado: sus cajas vuelven con el número original, sin folio nuevo.');
+            }
+            if (! $completa && $numeroNuevo === null) {
+                throw new DomainException('Quedan cajas del folio original en planta: indica el número del folio nuevo.');
+            }
+
+            if ($completa) {
+                $pendientePrefrio = $folio->condicion_termica === CondicionTermicaFolio::PendientePrefrio;
+                $folio->update([
+                    'estado_operacional' => $pendientePrefrio ? EstadoOperacionalFolio::PendientePrefrio : EstadoOperacionalFolio::PendienteUbicacion,
+                    'habilitacion_almacenamiento' => $pendientePrefrio ? HabilitacionAlmacenamientoFolio::NoHabilitado : HabilitacionAlmacenamientoFolio::Habilitado,
+                    'activo' => true,
+                ]);
+                $devuelto = $folio;
+            } else {
+                if (Folio::query()->where('numero_folio', $numeroNuevo)->lockForUpdate()->exists()) {
+                    throw new ConflictoOperacion("El folio {$numeroNuevo} ya existe. Indica el número de la etiqueta nueva.");
+                }
+                $repa = $this->repaletizajes->registrar([
+                    'operacion_id' => $id,
+                    'modalidad' => 'cambio_folio',
+                    'observacion' => 'Devolución de mercado nacional. '.$motivo,
+                    'origenes' => [['folio_id' => $folio->id, 'cantidad_aportada' => $partida->cajas]],
+                    'resultados' => [[
+                        'numero_folio' => $numeroNuevo,
+                        'tipo_resultado' => $folio->tipo_bulto->value,
+                        'cantidad_resultante' => $partida->cajas,
+                    ]],
+                ], $usuario, devolucionNacional: true);
+                $devuelto = $repa->resultados->first()->folio;
+            }
+
+            $this->existenciasSag->sincronizar([$devuelto->id], 'devolucion_nacional', $devuelto->numero_folio);
+            app(ServicioReingresoCamara::class)->registrar(
+                $devuelto, null, null, OrigenReingresoCamara::DevolucionNacional, $motivo, $usuario,
+            );
+            $partida->update([
+                'operacion_devolucion_id' => $id,
+                'devolucion_payload_hash' => $hash,
+                'motivo_devolucion' => $motivo,
+                'devuelta_por_user_id' => $usuario->id,
+                'devuelta_at' => now(),
+                'folio_devuelto_id' => $devuelto->id,
+            ]);
+
+            return $partida->load(['folioDevuelto:id,numero_folio', 'devueltaPor:id,name']);
+        }, attempts: 3);
     }
 
     private function asegurarSeparacion(Folio $folio, ?string $temporadaActiva): void
