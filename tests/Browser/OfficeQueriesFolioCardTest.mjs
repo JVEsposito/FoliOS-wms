@@ -8,11 +8,11 @@ import { chromium } from 'playwright';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const html = readFileSync(resolve(root, 'storage/app/ui/oficina/consultas-busqueda.html'), 'utf8');
 
-test('búsqueda: la tarjeta del folio muestra sus cajas junto al tipo de bulto y la condición térmica', async () => {
+test('búsqueda: la tarjeta muestra las cajas y el expediente muestra el despacho con sus documentos y horarios', async () => {
     const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox', '--disable-gpu'] });
     try {
         for (const width of [1280, 1024]) {
-            const context = await browser.newContext({ viewport: { width, height: 900 } });
+            const context = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'America/Santiago', locale: 'es-CL' });
             const identity = { id: 1, nombre: 'Supervisor', rol: 'supervisor_frio', puede_consultar_oficina_consultas: true, modulos_acceso: ['consultas.busqueda'] };
             await context.addInitScript((user) => {
                 localStorage.setItem('estiba_wms_office_token', 'fixture');
@@ -32,6 +32,16 @@ test('búsqueda: la tarjeta del folio muestra sus cajas junto al tipo de bulto y
                 if (path === '/api/consultas/buscar') return route.fulfill({ json: { termino: '6000002990', limite_por_categoria: 20,
                     folios: [folio('6000002990', 1120), folio('6000002991', 1), folio('6000002992', null)], lotes: [], productores: [], recepciones: [] } });
                 if (path === '/api/consultas/resumen') return route.fulfill({ json: { data: {} } });
+                if (path === '/api/consultas/folios/6000002990') return route.fulfill({ json: {
+                    folio: { ...folio('6000002990', 1120), estado_explicado: 'despachado', origen_sistema: 'repaletizaje', especificaciones: {} },
+                    validacion: null, repaletizajes: [], totales: {}, timeline: [
+                        { tipo: 'carga', fecha: '2026-12-01T12:00:00Z', titulo: 'Asignación a carga', descripcion: 'CAR-TRACE-1', meta: { Carga: 'CAR-TRACE-1', Responsable: 'Administración de prueba' } },
+                        { tipo: 'carga', fecha: '2026-12-01T16:37:00Z', titulo: 'Envío al andén', descripcion: 'CAR-TRACE-1', meta: { Origen: 'Túnel de Prefrío', Responsable: 'Operador de prueba' } },
+                        { tipo: 'carga', fecha: '2026-12-01T16:40:00Z', titulo: 'Cargado en camión', descripcion: 'CAR-TRACE-1', meta: { Responsable: 'Operador de prueba' } },
+                        { tipo: 'despacho', fecha: '2026-12-01T16:49:00Z', registrado_at: '2026-12-01T16:50:40Z', titulo: 'Despacho confirmado', descripcion: 'Salida de camión confirmada.',
+                            meta: { Carga: 'CAR-TRACE-1', Responsable: 'Administración de prueba', Guía: 'GUIA-TRACE', Patente: 'TEST12', Conductor: 'Conductor de prueba', Contenedor: 'CONTENEDOR-TRACE', Destino: 'Destino de prueba', Booking: 'BOOKING-TRACE' } },
+                    ],
+                } });
                 return route.fulfill({ json: { data: [] } });
             });
             const page = await context.newPage(); page.on('pageerror', (error) => errors.push(error.message));
@@ -43,6 +53,17 @@ test('búsqueda: la tarjeta del folio muestra sus cajas junto al tipo de bulto y
             assert.doesNotMatch(status[2], /caja/);
             // La tarjeta no se desborda dentro de la grilla de resultados.
             assert.equal(await page.locator('.result-card--folio').first().evaluate((card) => card.scrollWidth <= card.clientWidth), true);
+            await page.locator('[data-open-folio="6000002990"]').click();
+            const dossier = page.locator('#folioDialogBody');
+            await dossier.getByRole('heading', { name: 'Despacho confirmado' }).waitFor();
+            assert.equal(await dossier.locator('.trace-event').count(), 4);
+            const dispatch = dossier.locator('.trace-event--despacho');
+            for (const value of ['CAR-TRACE-1', 'Administración de prueba', 'GUIA-TRACE', 'TEST12', 'Conductor de prueba', 'CONTENEDOR-TRACE', 'Destino de prueba', 'BOOKING-TRACE']) {
+                assert.equal(await dispatch.getByText(value, { exact: true }).isVisible(), true);
+            }
+            assert.match(await dispatch.locator('time').innerText(), /13:49|1:49/);
+            assert.match(await dispatch.locator('.trace-event__registered').innerText(), /Registrado en FoliOS:.*(?:13:50|1:50)/);
+            assert.equal(await dossier.getByText('Túnel de Prefrío', { exact: true }).isVisible(), true);
             assert.deepEqual(errors, []);
             await context.close();
         }

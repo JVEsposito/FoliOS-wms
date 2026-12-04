@@ -325,6 +325,7 @@ function traceTimeline(events = []) {
             <div class="trace-event__rail"><span></span></div>
             <div class="trace-event__body">
                 <time>${escapeHtml(formatDate(event.fecha))}</time>
+                ${event.registrado_at && event.registrado_at !== event.fecha ? `<p class="trace-event__registered">Registrado en FoliOS: ${escapeHtml(formatDate(event.registrado_at))}</p>` : ''}
                 <h4>${escapeHtml(event.titulo)}</h4>
                 <p>${escapeHtml(event.descripcion)}</p>
                 ${event.folio_relacionado ? `<a href="/oficina/consultas?q=${encodeURIComponent(event.folio_relacionado)}">Ver folio ${escapeHtml(event.folio_relacionado)}</a>` : ''}

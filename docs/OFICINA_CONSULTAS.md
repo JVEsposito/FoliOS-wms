@@ -4,6 +4,24 @@ La ruta `/oficina/consultas` centraliza búsquedas de folios, lotes de materia
 prima, productores CSG y recepciones de romana sin limitar los resultados a la
 temporada activa.
 
+## Trazabilidad de un folio
+
+En Búsqueda operacional, «Ver trazabilidad» incluye los eventos del folio en
+Cargas: asignación, retiro o reemplazo, envío al andén, carguío, deshacer carguío
+y despacho. También se muestran las salidas desde Prefrío que no generaron un
+movimiento de cámara y las regularizaciones administrativas.
+
+El despacho muestra carga, responsable, patente, conductor y los documentos
+registrados: guía, orden de embarque, booking, contenedor, destino, puerto,
+SPS, DUS y sello SAG. La línea de tiempo usa la hora real de salida y muestra
+aparte cuándo se registró en FoliOS. El cierre se incorpora una sola vez por
+evento de despacho del folio; no se atribuye una salida por haber estado
+asignado a una carga que después lo retiró. Se conserva el historial de otras
+cargas del mismo folio y se usa el respaldo del cierre correspondiente.
+
+La consulta lee los registros existentes: los despachos anteriores aparecen
+sin migraciones ni reconstrucción del historial.
+
 ## Consulta SAG
 
 La integración se ejecuta desde Laravel contra el buscador público del Sistema
