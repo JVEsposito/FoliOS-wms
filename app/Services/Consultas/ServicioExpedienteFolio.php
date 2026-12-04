@@ -21,6 +21,7 @@ class ServicioExpedienteFolio
 {
     public function __construct(
         private readonly ServicioExpedienteMaterial $expedienteMaterial,
+        private readonly ServicioTrazabilidadCargasFolio $trazabilidadCargas,
     ) {}
 
     /** @return array<string, mixed> */
@@ -77,6 +78,7 @@ class ServicioExpedienteFolio
             ->concat($this->eventosMovimientos($movimientos))
             ->concat($this->eventosRepaletizaje($repaletizajes, $folio))
             ->concat($this->eventosCambiosAtributos($folio))
+            ->concat($this->trazabilidadCargas->eventos($folio))
             ->concat($this->eventosDespachoNacional($folio))
             ->concat($eliminacion ? [[
                 'tipo' => 'eliminacion',

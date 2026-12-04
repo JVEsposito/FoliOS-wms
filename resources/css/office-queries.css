@@ -110,6 +110,7 @@
 .trace-event__body time { color: var(--muted); font-size: .61rem; font-weight: 800; }
 .trace-event__body h4 { margin: 4px 0 3px; font-size: .86rem; }
 .trace-event__body > p { margin: 0; color: var(--text); font-size: .72rem; line-height: 1.5; }
+.trace-event__body > .trace-event__registered { color: var(--muted); font-size: .65rem; }
 .trace-event__meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .trace-event__meta span { display: grid; gap: 2px; min-width: 115px; border-radius: 7px; background: var(--raised); padding: 7px 9px; }
 .trace-event__meta small, .trace-origins > small { color: var(--muted); font-size: .53rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
