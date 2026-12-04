@@ -53,7 +53,7 @@ test('búsqueda: la tarjeta muestra las cajas y el expediente muestra el despach
             assert.doesNotMatch(status[2], /caja/);
             // La tarjeta no se desborda dentro de la grilla de resultados.
             assert.equal(await page.locator('.result-card--folio').first().evaluate((card) => card.scrollWidth <= card.clientWidth), true);
-            await page.locator('[data-open-folio="6000002990"]').click();
+            await page.locator('.result-card--folio select.office-action-select').first().selectOption({ label: 'Ver trazabilidad →' });
             const dossier = page.locator('#folioDialogBody');
             await dossier.getByRole('heading', { name: 'Despacho confirmado' }).waitFor();
             assert.equal(await dossier.locator('.trace-event').count(), 4);
