@@ -13,13 +13,16 @@ class DespachoNacionalPtController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $datos = $request->validate(['estado' => ['nullable', 'in:pendiente,despachada']]);
-        $pendientes = PartidaNacionalPt::query()->whereNull('despacho_id');
-        $partidas = PartidaNacionalPt::query()
-            ->with(['temporada:id,codigo', 'usuario:id,name', 'despacho.usuario:id,name'])
-            ->when(($datos['estado'] ?? 'pendiente') === 'pendiente',
-                fn ($q) => $q->whereNull('despacho_id'),
-                fn ($q) => $q->whereNotNull('despacho_id'))
+        $datos = $request->validate(['estado' => ['nullable', 'in:pendiente,despachada,devuelta']]);
+        $pendientes = PartidaNacionalPt::query()->pendientes();
+        $consulta = PartidaNacionalPt::query()
+            ->with(['temporada:id,codigo', 'usuario:id,name', 'despacho.usuario:id,name', 'folioDevuelto:id,numero_folio', 'devueltaPor:id,name']);
+        match ($datos['estado'] ?? 'pendiente') {
+            'despachada' => $consulta->whereNotNull('despacho_id'),
+            'devuelta' => $consulta->whereNotNull('devuelta_at'),
+            default => $consulta->pendientes(),
+        };
+        $partidas = $consulta
             ->latest()->orderByDesc('id')->paginate(25);
 
         return response()->json([
@@ -60,6 +63,17 @@ class DespachoNacionalPtController extends Controller
         $partida = $servicio->separar($datos, $request->user());
 
         return response()->json(['data' => $partida], $partida->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function devolver(Request $request, PartidaNacionalPt $partida, ServicioDespachoNacionalPt $servicio): JsonResponse
+    {
+        $datos = $request->validate([
+            'operacion_id' => ['required', 'uuid'],
+            'motivo' => ['required', 'string', 'min:10', 'max:500'],
+            'numero_folio' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        return response()->json(['data' => $servicio->devolver($partida, $datos, $request->user())]);
     }
 
     public function despachar(Request $request, ServicioDespachoNacionalPt $servicio): JsonResponse

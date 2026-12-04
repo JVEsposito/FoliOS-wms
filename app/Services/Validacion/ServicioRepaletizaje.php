@@ -43,10 +43,15 @@ class ServicioRepaletizaje
         User $usuario,
         ?Dispositivo $dispositivo = null,
         ?string $folioParaNacional = null,
+        bool $devolucionNacional = false,
     ): Repaletizaje {
         $payload = $this->normalizar($datos);
         if ($folioParaNacional !== null) {
             $payload['folio_para_nacional'] = $folioParaNacional;
+        }
+        // Devolución de una partida nacional: el origen es el folio MN- bloqueado e inactivo.
+        if ($devolucionNacional) {
+            $payload['devolucion_nacional'] = true;
         }
         $hash = $this->hash($payload);
 
@@ -577,7 +582,7 @@ class ServicioRepaletizaje
         if (! $temporadaActivaId || $folio->temporada_id !== $temporadaActivaId) {
             throw new ConflictoOperacion('El folio no pertenece a la temporada activa.');
         }
-        $this->validarFolioOperable($folio, isset($payload['folio_para_nacional']));
+        $this->validarFolioOperable($folio, isset($payload['folio_para_nacional']), isset($payload['devolucion_nacional']));
 
         $cantidadAntes = $this->cantidad($folio);
         if ((int) $origenPayload['cantidad_aportada'] !== $cantidadAntes) {
@@ -1066,9 +1071,11 @@ class ServicioRepaletizaje
         }
     }
 
-    private function validarFolioOperable(Folio $folio, bool $paraNacional = false): void
+    private function validarFolioOperable(Folio $folio, bool $paraNacional = false, bool $devolucionNacional = false): void
     {
-        if (! $folio->activo || ! in_array($folio->tipo_bulto, [TipoBulto::Pallet, TipoBulto::Saldo], true)) {
+        $activoOperable = $folio->activo
+            || ($devolucionNacional && $folio->estado_operacional === EstadoOperacionalFolio::Bloqueado);
+        if (! $activoOperable || ! in_array($folio->tipo_bulto, [TipoBulto::Pallet, TipoBulto::Saldo], true)) {
             throw new DomainException(
                 "El folio {$folio->numero_folio} no es un pallet o saldo activo.",
             );
@@ -1081,7 +1088,7 @@ class ServicioRepaletizaje
         if (! in_array($folio->condicion_termica, [
             CondicionTermicaFolio::PendientePrefrio,
             CondicionTermicaFolio::PrefrioAprobado,
-            ...($paraNacional ? [CondicionTermicaFolio::CondicionHeredada] : []),
+            ...($paraNacional || $devolucionNacional ? [CondicionTermicaFolio::CondicionHeredada] : []),
         ], true)) {
             throw new DomainException(
                 "El folio {$folio->numero_folio} posee un estado térmico transitorio o retenido.",
