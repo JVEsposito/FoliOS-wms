@@ -125,3 +125,18 @@
 .national-notice[data-error="true"], .national-error { color: var(--danger-text); }
 .national-error { margin: 0; overflow-wrap: anywhere; }
 .national-error:not(:empty) { margin-top: 8px; }
+
+/* Devolver una partida a exportación. */
+.national-return {
+    width: min(520px, calc(100vw - 32px));
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--folios-line, #c8d3d9);
+    border-radius: 12px;
+}
+
+.national-return::backdrop { background: rgb(16 33 43 / .45); }
+.national-return .national-form { margin: 0; padding: 20px; }
+.national-return textarea { width: 100%; resize: vertical; }
+.national-return__help { color: var(--muted-text, #5b6b74); font-size: .88rem; }
+.national-return .national-actions { justify-content: flex-end; }

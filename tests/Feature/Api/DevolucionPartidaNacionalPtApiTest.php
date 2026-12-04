@@ -10,6 +10,7 @@ use App\Models\Folio;
 use App\Models\PartidaNacionalPt;
 use App\Models\ReingresoFolioCamara;
 use App\Models\Repaletizaje;
+use App\Models\UbicacionActual;
 use App\Models\User;
 use App\Services\Consultas\ServicioExpedienteFolio;
 use App\Services\Validacion\ServicioRepaletizaje;
@@ -62,6 +63,23 @@ class DevolucionPartidaNacionalPtApiTest extends TestCase
         $this->postJson(self::API.'/despachos', ['operacion_id' => (string) Str::uuid(), 'partidas' => [$partida['id']],
             'guia' => '00777', 'destinatario' => 'Mercado Central', 'patente' => 'abcd12', 'confirmado' => true])->assertConflict();
         $this->assertSame(EstadoOperacionalFolio::PendienteUbicacion, $folio->refresh()->estado_operacional);
+    }
+
+    public function test_un_folio_devuelto_completo_se_puede_volver_a_separar(): void
+    {
+        $ctx = $this->crearContextoFrio(1, 'DVR');
+        [$folio] = $ctx['folios'];
+        $folio->update(['datos_externos' => ['cantidad_cajas' => 20, 'csg' => '1003']]);
+        $this->withToken($ctx['tokenOficina']);
+        $primera = $this->separar($folio, 20);
+        $this->devolver($primera['id'])->assertOk();
+        $this->ubicarDeVuelta($ctx, $folio->refresh());
+
+        $segunda = $this->separar($folio->refresh(), 20);
+
+        $this->assertNotSame($primera['id'], $segunda['id']);
+        $this->assertSame(2, PartidaNacionalPt::query()->where('folio_id', $folio->id)->count());
+        $this->getJson(self::API)->assertOk()->assertJsonPath('meta.total', 1);
     }
 
     public function test_devuelve_separacion_parcial_como_folio_nuevo_sin_tocar_el_original(): void
@@ -177,6 +195,16 @@ class DevolucionPartidaNacionalPtApiTest extends TestCase
         $folio->refresh();
         $this->assertSame(EstadoOperacionalFolio::PendientePrefrio, $folio->estado_operacional);
         $this->assertSame(HabilitacionAlmacenamientoFolio::NoHabilitado, $folio->habilitacion_almacenamiento);
+    }
+
+    /** El camarero ubica el pallet devuelto: vuelve a cámara y queda disponible. */
+    private function ubicarDeVuelta(array $ctx, Folio $folio): void
+    {
+        $posicion = $ctx['camara']->posiciones()->whereDoesntHave('ubicacionActual')->orderBy('banda')->orderBy('posicion')->firstOrFail();
+        UbicacionActual::create(['folio_id' => $folio->id, 'camara_id' => $ctx['camara']->id, 'posicion_id' => $posicion->id, 'ubicado_at' => now()]);
+        $folio->update(['estado_operacional' => EstadoOperacionalFolio::Disponible]);
+        ReingresoFolioCamara::query()->where('folio_pendiente_id', $folio->id)
+            ->update(['estado' => 'ubicado', 'folio_pendiente_id' => null, 'camara_ubicacion_id' => $ctx['camara']->id, 'ubicado_at' => now()]);
     }
 
     private function folioMixto(Folio $folio): Folio

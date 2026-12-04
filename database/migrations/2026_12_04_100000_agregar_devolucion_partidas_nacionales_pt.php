@@ -13,6 +13,14 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Un folio devuelto completo puede volver a separarse: deja de ser único por partida. La
+        // separación ya exige un folio activo, así que no hay dos partidas abiertas del mismo folio.
+        Schema::table('partidas_nacionales_pt', function (Blueprint $table): void {
+            $table->index('folio_id');
+        });
+        Schema::table('partidas_nacionales_pt', function (Blueprint $table): void {
+            $table->dropUnique(['folio_id']);
+        });
         Schema::table('partidas_nacionales_pt', function (Blueprint $table): void {
             $table->uuid('operacion_devolucion_id')->nullable()->unique()->after('snapshot');
             $table->char('devolucion_payload_hash', 64)->nullable()->after('operacion_devolucion_id');
@@ -30,6 +38,10 @@ return new class extends Migration
             $table->dropConstrainedForeignId('folio_devuelto_id');
             $table->dropUnique(['operacion_devolucion_id']);
             $table->dropColumn(['operacion_devolucion_id', 'devolucion_payload_hash', 'motivo_devolucion', 'devuelta_at']);
+        });
+        Schema::table('partidas_nacionales_pt', function (Blueprint $table): void {
+            $table->unique('folio_id');
+            $table->dropIndex(['folio_id']);
         });
     }
 };

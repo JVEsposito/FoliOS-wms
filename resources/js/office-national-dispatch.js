@@ -13,6 +13,9 @@ const rows = byId('nationalRows');
 const lookupSubmit = search.querySelector('button');
 const separateSubmit = separation.querySelector('button');
 const dispatchSubmit = dispatch.querySelector('button');
+const returnDialog = byId('nationalReturnDialog');
+const returnForm = byId('nationalReturnForm');
+let returning = null;
 const selected = new Map();
 let folio = null;
 let listed = [];
@@ -105,9 +108,12 @@ function componentName(line) {
 
 function renderRows(pending) {
     const canSelect = pending && permissions.despachar;
+    const returned = view.value === 'devuelta';
+    const canReturn = pending && permissions.separar;
     const columns = [
         ...(canSelect ? ['Seleccionar'] : []),
-        'Folio original', 'Folio nacional', 'Cajas', 'Motivo', pending ? 'Separación' : 'Salida',
+        'Folio original', 'Folio nacional', 'Cajas', 'Motivo', pending ? 'Separación' : returned ? 'Devolución' : 'Salida',
+        ...(canReturn ? ['Acciones'] : []),
     ];
     byId('nationalColumns').innerHTML = `<tr>${columns.map((column) => `<th scope="col">${column}</th>`).join('')}</tr>`;
     rows.innerHTML = listed.map((partida) => {
@@ -126,12 +132,17 @@ function renderRows(pending) {
             </td>
             <td><strong>${format.format(partida.cajas)}</strong></td>
             <td>${esc(partida.motivo)}</td>
-            <td>${pending ? officeStatus('Pendiente', 'pendiente', esc) : officeStatus('Despachada', 'listo', esc)}
+            ${partida.devuelta ? `<td>${officeStatus('Devuelta', 'atencion', esc)}
+                <small><time datetime="${esc(partida.devuelta.at)}">${dateTime.format(new Date(partida.devuelta.at))}</time> · ${esc(partida.devuelta.por ?? '—')}</small>
+                <small>Volvió como ${officeCode(partida.devuelta.folio, esc)} · ${esc(partida.devuelta.motivo)}</small></td>`
+        : `<td>${pending ? officeStatus('Pendiente', 'pendiente', esc) : officeStatus('Despachada', 'listo', esc)}
                 <small><time datetime="${esc(time)}">${dateTime.format(new Date(time))}</time> · ${esc(despacho?.usuario?.name ?? usuario?.name ?? '—')}</small>
-                ${despacho ? `<small>${esc(despacho.destinatario)} · Guía ${esc(despacho.guia)}${despacho.patente ? ` · ${esc(despacho.patente)}` : ''}</small>` : ''}</td>
+                ${despacho ? `<small>${esc(despacho.destinatario)} · Guía ${esc(despacho.guia)}${despacho.patente ? ` · ${esc(despacho.patente)}` : ''}</small>` : ''}</td>`}
+            ${canReturn ? `<td><button type="button" class="secondary-button" data-return-partida="${esc(partida.id)}"
+                aria-label="Devolver partida ${esc(snapshot.folio_nacional)}" ${writing ? 'disabled' : ''}>Devolver</button></td>` : ''}
         </tr>`;
     }).join('') || `<tr><td colspan="${columns.length}"><span class="folios-bandeja__estado">${pending
-        ? 'Sin partidas pendientes de despacho.' : 'Todavía no hay salidas registradas.'}</span></td></tr>`;
+        ? 'Sin partidas pendientes de despacho.' : returned ? 'Todavía no hay partidas devueltas.' : 'Todavía no hay salidas registradas.'}</span></td></tr>`;
 }
 
 function quantities() {
@@ -260,6 +271,57 @@ dispatch.addEventListener('submit', (event) => {
         selectionSummary();
         notify(`Salida confirmada. Guía ${departure.guia} · ${departure.destinatario}.`);
     }, 'nationalListError');
+});
+
+// Devolver: si la separación agotó el folio, vuelve con su número; si quedaban cajas del original
+// en planta, vuelve como folio nuevo con el número de su etiqueta.
+function openReturn(partida) {
+    returning = partida;
+    returnForm.reset();
+    delete returnForm.dataset.operation;
+    delete returnForm.dataset.payload;
+    nationalError('nationalReturnError');
+    const partial = Number(partida.snapshot?.cajas_restantes ?? 0) > 0;
+    byId('nationalReturnNumber').classList.toggle('is-hidden', !partial);
+    byId('nationalReturnSummary').textContent = partial
+        ? `${format.format(partida.cajas)} cajas de ${partida.snapshot.folio_nacional}. Quedan cajas del folio ${partida.snapshot.folio_origen} en planta: vuelven como un folio nuevo.`
+        : `${format.format(partida.cajas)} cajas. El folio ${partida.snapshot.folio_nacional} estaba agotado: vuelve con su número.`;
+    returnDialog.showModal();
+    (partial ? returnForm.elements.numero_folio : returnForm.elements.motivo).focus();
+}
+
+rows.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-return-partida]');
+    if (!button || writing) return;
+    const partida = listed.find((row) => row.id === button.dataset.returnPartida);
+    if (partida) openReturn(partida);
+});
+
+byId('nationalReturnCancel').addEventListener('click', () => returnDialog.close());
+
+returnForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!returning) return;
+    const values = new FormData(returnForm);
+    const partial = Number(returning.snapshot?.cajas_restantes ?? 0) > 0;
+    const motivo = String(values.get('motivo') || '').trim();
+    const numero = String(values.get('numero_folio') || '').trim().toUpperCase();
+    if (partial && !numero) {
+        nationalError('nationalReturnError', 'Indica el número de la etiqueta del folio nuevo.');
+        return;
+    }
+    if (motivo.length < 10) {
+        nationalError('nationalReturnError', 'Explica el motivo de la devolución (al menos 10 caracteres).');
+        return;
+    }
+    const partida = returning;
+    void register(returnForm, `${api}/partidas/${encodeURIComponent(partida.id)}/devolver`, {
+        motivo, ...(partial ? { numero_folio: numero } : {}),
+    }, (devuelta) => {
+        returnDialog.close();
+        returning = null;
+        notify(`Partida devuelta a exportación como ${devuelta.devuelta?.folio ?? partida.snapshot.folio_nacional}. Queda en la bandeja de reingreso a cámara.`);
+    }, 'nationalReturnError');
 });
 
 view.addEventListener('change', () => {
