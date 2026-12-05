@@ -1,5 +1,7 @@
 # Recepción de fruta embalada · PR 1
 
+Este documento describe la captura inicial. El flujo vigente de recepción, aceptación e inventario está en [Recepción embalada: operación](RECEPCION_EMBALADA_OPERACION.md).
+
 La captura registra un camión y sus pallets en borrador. No pasa por Romana y no crea ni modifica folios, movimientos, reservas, tareas o habilitaciones térmicas. La aceptación, anulación operacional, RRFE-01 y etiquetas corresponden a los PR 2 y 3.
 
 ## Acceso y configuración
