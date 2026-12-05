@@ -16,6 +16,7 @@ use App\Models\PlanOperacional;
 use App\Models\Posicion;
 use App\Models\PosicionTunelPrefrio;
 use App\Models\ProcesoPrefrio;
+use App\Models\ProcesoPrefrioFolio;
 use App\Models\RegistroHabilitacionAlmacenamiento;
 use App\Models\TareaMovimiento;
 use App\Models\TunelPrefrio;
@@ -312,6 +313,148 @@ class PrefrioApiTest extends TestCase
             'folio_id' => $segundoSaldo->id,
             'estado' => 'retirado',
         ]);
+    }
+
+    public function test_retiro_durante_armado_libera_folio_para_otro_tunel_con_el_origen_activo(): void
+    {
+        [$tunel, $posicion, $token] = $this->contexto();
+        [$otroTunel, $otraPosicion] = $this->contexto();
+        $folio = $this->folioPendiente('PAL-PF-TRASLADO');
+        $restante = $this->folioPendiente('SAL-PF-RESTANTE', TipoBulto::Saldo);
+        $proceso = $this->crearProceso($token, $tunel);
+        $ruta = "/api/prefrio/procesos/{$proceso['id']}";
+        foreach ([$folio, $restante] as $indice => $bulto) {
+            $proceso = $this->accion($token, "{$ruta}/folios", [
+                ...$this->payloadAccion($proceso['version']),
+                'folio_id' => $bulto->id,
+                'posicion_tunel_prefrio_id' => $tunel->posiciones()->where('numero', $indice + 1)->sole()->id,
+            ]);
+        }
+        $asignacion = collect($proceso['folios'])->firstWhere('folio.id', $folio->id);
+        $etag = $this->conToken($token)->getJson('/api/prefrio/folios-disponibles')->assertOk()->headers->get('ETag');
+
+        $proceso = $this->accion($token, "{$ruta}/folios/{$asignacion['id']}/retirar", $this->payloadAccion($proceso['version']));
+        $this->assertSame('cargando', $proceso['estado']);
+        $this->conToken($token)->getJson('/api/prefrio/folios-disponibles', ['If-None-Match' => $etag])
+            ->assertOk()->assertJsonPath('data.0.id', $folio->id);
+        $this->conToken($token)->getJson('/api/prefrio/folios-disponibles?folio=PAL-PF-TRASLADO')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $folio->id);
+
+        $destino = $this->crearProceso($token, $otroTunel);
+        $payload = [
+            ...$this->payloadAccion($destino['version']),
+            'folio_id' => $folio->id,
+            'posicion_tunel_prefrio_id' => $otraPosicion->id,
+        ];
+        $destino = $this->accion($token, "/api/prefrio/procesos/{$destino['id']}/folios", $payload);
+        $this->assertSame($destino['version'], $this->accion($token, "/api/prefrio/procesos/{$destino['id']}/folios", $payload)['version']);
+        $this->assertDatabaseHas('procesos_prefrio_folios', [
+            'id' => $asignacion['id'], 'estado' => 'retirado', 'posicion_tunel_prefrio_id' => $posicion->id,
+        ]);
+        $this->assertSame(1, $folio->procesosPrefrio()->enTunelOperativo()->count());
+        $this->assertSame(CondicionTermicaFolio::PendientePrefrio, $folio->refresh()->condicion_termica);
+        $this->assertSame(HabilitacionAlmacenamientoFolio::NoHabilitado, $folio->habilitacion_almacenamiento);
+        $this->conToken($token)->getJson('/api/prefrio/folios-disponibles?folio=PAL-PF-TRASLADO')->assertJsonCount(0, 'data');
+        $this->conToken($token)->postJson("{$ruta}/folios", [
+            ...$this->payloadAccion($proceso['version']), 'folio_id' => $folio->id, 'posicion_tunel_prefrio_id' => $posicion->id,
+        ])->assertConflict();
+    }
+
+    public function test_reingreso_al_mismo_armado_conserva_cada_visita_y_no_duplica_el_enfriado(): void
+    {
+        [$tunel, $posicion, $token] = $this->contexto();
+        $otraPosicion = $tunel->posiciones()->where('numero', 2)->sole();
+        $folio = $this->folioPendiente('PAL-PF-REINGRESO');
+        $proceso = $this->crearProceso($token, $tunel);
+        $ruta = "/api/prefrio/procesos/{$proceso['id']}";
+        $proceso = $this->accion($token, "{$ruta}/folios", [
+            ...$this->payloadAccion($proceso['version']), 'folio_id' => $folio->id,
+            'posicion_tunel_prefrio_id' => $posicion->id, 'temperatura_inicial' => 9.2,
+        ]);
+        $anteriorId = $proceso['folios'][0]['id'];
+        $proceso = $this->accion($token, "{$ruta}/folios/{$anteriorId}/retirar", [
+            ...$this->payloadAccion($proceso['version']), 'observacion' => 'Cambio de posición durante armado.',
+        ]);
+        $anterior = ProcesoPrefrioFolio::findOrFail($anteriorId)->getAttributes();
+        $this->assertSame('borrador', $proceso['estado']);
+        $this->conToken($token)->getJson('/api/prefrio/folios-disponibles?folio=PAL-PF-REINGRESO')->assertJsonPath('data.0.id', $folio->id);
+
+        $payload = [
+            ...$this->payloadAccion($proceso['version']), 'folio_id' => $folio->id,
+            'posicion_tunel_prefrio_id' => $otraPosicion->id, 'temperatura_inicial' => 8.5,
+        ];
+        $proceso = $this->accion($token, "{$ruta}/folios", $payload);
+        $this->assertSame($proceso['version'], $this->accion($token, "{$ruta}/folios", $payload)['version']);
+        $this->assertSame($anterior, ProcesoPrefrioFolio::findOrFail($anteriorId)->getAttributes());
+        $this->assertCount(2, $proceso['folios']);
+        $actual = collect($proceso['folios'])->firstWhere('estado', 'cargado');
+        $this->assertNotSame($anteriorId, $actual['id']);
+        $this->assertSame($otraPosicion->id, $actual['posicion']['id']);
+        $this->assertSame(8.5, $actual['temperatura_inicial']);
+        $this->assertNull($actual['retirado_at']);
+        $this->assertSame(2, EventoPrefrio::where('proceso_prefrio_id', $proceso['id'])->where('tipo', 'pallet_agregado')->count());
+        $this->assertSame(1, EventoPrefrio::where('proceso_prefrio_folio_id', $anteriorId)->where('tipo', 'pallet_retirado')->count());
+        $this->conToken($token)->postJson("{$ruta}/folios", [
+            ...$this->payloadAccion($proceso['version']), 'folio_id' => $folio->id, 'posicion_tunel_prefrio_id' => $posicion->id,
+        ])->assertConflict();
+
+        $administrador = User::factory()->create(['rol' => RolUsuario::Administrador]);
+        $this->actingAs($administrador, 'sanctum')->putJson("/api/administracion/prefrio/procesos/{$proceso['id']}/corregir", [
+            'operacion_id' => (string) Str::uuid(), 'version_conocida' => $proceso['version'],
+            'motivo' => 'Intento de incluir ambas visitas del mismo folio.',
+            'proceso' => ['setpoint' => -1.5], 'eventos' => [],
+            'folios' => [[
+                'id' => $anteriorId, 'incluido' => true, 'posicion_tunel_prefrio_id' => $posicion->id,
+                'cargado_at' => $anterior['cargado_at'],
+            ]],
+        ])->assertConflict();
+        $this->assertSame($anterior, ProcesoPrefrioFolio::findOrFail($anteriorId)->getAttributes());
+
+        $proceso = $this->accion($token, "{$ruta}/confirmar-armado", $this->payloadAccion($proceso['version']));
+        $proceso = $this->accion($token, "{$ruta}/iniciar", $this->payloadAccion($proceso['version']));
+        $this->assertSame('retirado', collect($proceso['folios'])->firstWhere('id', $anteriorId)['estado']);
+        $this->assertSame('en_proceso', collect($proceso['folios'])->firstWhere('id', $actual['id'])['estado']);
+        $this->assertSame(1, RegistroPrefrioR41::detalle(ProcesoPrefrio::findOrFail($proceso['id']))['pallets']);
+    }
+
+    public function test_reingreso_espera_retiro_parcial_incluso_con_proceso_cerrado(): void
+    {
+        config(['planificador.generacion_automatica' => false]);
+        [$tunel, $posicion, $token] = $this->contexto();
+        [$otroTunel, $otraPosicion] = $this->contexto();
+        [, $supervisor] = $this->acceso(RolUsuario::SupervisorFrio, 'PF-REINGRESO-PARCIAL');
+        $folio = $this->folioPendiente('PAL-PF-PARCIAL-REINGRESO');
+        $restante = $this->folioPendiente('PAL-PF-PARCIAL-CONTINUA');
+        $proceso = $this->iniciarConFolios($token, $tunel, [
+            [$folio, $posicion], [$restante, $tunel->posiciones()->where('numero', 2)->sole()],
+        ]);
+        $ruta = "/api/prefrio/procesos/{$proceso['id']}";
+        $proceso = $this->accion($supervisor, "{$ruta}/finalizar-parcial", [
+            ...$this->payloadAccion($proceso['version']), 'motivo' => 'Cambio de túnel pendiente de retiro físico.',
+            'resultados' => [['folio_id' => $folio->id, 'resultado' => 'pendiente_prefrio']],
+        ]);
+        $destino = $this->crearProceso($token, $otroTunel);
+        foreach (['en_proceso', 'aprobado'] as $estado) {
+            $this->assertSame($estado, $proceso['estado']);
+            $this->conToken($token)->getJson('/api/prefrio/folios-disponibles?folio=PAL-PF-PARCIAL-REINGRESO')->assertJsonCount(0, 'data');
+            $this->conToken($token)->postJson("/api/prefrio/procesos/{$destino['id']}/folios", [
+                ...$this->payloadAccion($destino['version']), 'folio_id' => $folio->id, 'posicion_tunel_prefrio_id' => $otraPosicion->id,
+            ])->assertConflict();
+            if ($estado === 'en_proceso') {
+                $proceso = $this->accion($token, "{$ruta}/verificar", [
+                    ...$this->payloadAccion($proceso['version']), 'datos' => ['lectura_final' => self::lecturaCompleta()],
+                ]);
+                $proceso = $this->accion($supervisor, "{$ruta}/aprobar", $this->payloadAccion($proceso['version']));
+            }
+        }
+        $this->accion($token, "{$ruta}/confirmar-retiro-parcial", [
+            ...$this->payloadAccion($proceso['version']), 'folios' => [$folio->id],
+        ]);
+        $this->conToken($token)->getJson('/api/prefrio/folios-disponibles?folio=PAL-PF-PARCIAL-REINGRESO')->assertJsonPath('data.0.id', $folio->id);
+        $this->accion($token, "/api/prefrio/procesos/{$destino['id']}/folios", [
+            ...$this->payloadAccion($destino['version']), 'folio_id' => $folio->id, 'posicion_tunel_prefrio_id' => $otraPosicion->id,
+        ]);
+        $this->assertSame(1, $folio->procesosPrefrio()->enTunelOperativo()->count());
     }
 
     public function test_cancelacion_de_proceso_vacio_libera_tunel_y_excluye_historial_operacional(): void
