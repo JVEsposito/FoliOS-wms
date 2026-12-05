@@ -10,6 +10,17 @@ use Tests\TestCase;
 
 class EstructuraOficinaTest extends TestCase
 {
+    public function test_recepcion_embalada_exporta_la_captura_y_las_indicaciones_de_configuracion(): void
+    {
+        $html = $this->get('/oficina/recepcion-fruta-embalada')->assertOk()
+            ->assertSee('id="receptionConfiguration"', false)->assertSee('id="configurationMessage"', false)
+            ->assertSee('Aceptar e ingresar al inventario')->getContent();
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/recepcion-fruta-embalada.html'), $html);
+        }
+    }
+
     public function test_salud_operacional_exporta_el_control_de_purga(): void
     {
         $html = $this->get('/oficina/administracion/integridad-operacional')->assertOk()
