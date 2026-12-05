@@ -209,6 +209,8 @@ class ServicioProcesoPrefrio
 
                 if ($procesoBloqueado->folios()
                     ->where('folio_id', $folio->id)
+                    ->enTunel()
+                    ->lockForUpdate()
                     ->exists()) {
                     throw new ConflictoOperacion('El folio ya pertenece a este proceso de prefrío.');
                 }
@@ -216,6 +218,7 @@ class ServicioProcesoPrefrio
                 $enOtroProceso = ProcesoPrefrioFolio::query()
                     ->where('folio_id', $folio->id)
                     ->impideNuevaCarga()
+                    ->lockForUpdate()
                     ->exists();
 
                 if ($enOtroProceso) {
