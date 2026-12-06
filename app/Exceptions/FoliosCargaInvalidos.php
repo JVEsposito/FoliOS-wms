@@ -9,8 +9,10 @@ class FoliosCargaInvalidos extends DomainException
     /**
      * @param  array<int, array{folio: string, codigo: string, mensaje: string}>  $errores
      */
-    public function __construct(public readonly array $errores)
-    {
-        parent::__construct('Uno o más folios no pueden asignarse a la carga.');
+    public function __construct(
+        public readonly array $errores,
+        string $mensaje = 'Uno o más folios no pueden asignarse a la carga.',
+    ) {
+        parent::__construct($mensaje);
     }
 }

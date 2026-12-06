@@ -46,6 +46,7 @@
             ['key' => 'despacho-pantalla', 'module' => 'frigorifico.cargas', 'section' => 'Despacho', 'label' => 'Pantalla de despacho', 'href' => '/oficina/frigorifico/despacho/pantalla', 'permissions' => ['puede_consultar_cargas']],
             ['key' => 'embarques', 'module' => 'frigorifico.cargas', 'section' => 'Despacho', 'label' => 'Calendario de embarques', 'href' => '/oficina/frigorifico/despacho/calendario', 'permissions' => ['puede_consultar_catalogo_cargas']],
             ['key' => 'control-despacho', 'module' => 'frigorifico.control-despacho', 'section' => 'Despacho', 'label' => 'Control de despacho (R-24)', 'href' => '/oficina/frigorifico/control-despacho', 'permissions' => ['puede_consultar_control_despacho']],
+            ['key' => 'transferencias-clientes', 'module' => 'frigorifico.cargas', 'label' => 'Transferencias entre clientes', 'href' => '/oficina/frigorifico/transferencias-clientes', 'permissions' => ['puede_consultar_catalogo_cargas']],
             ['key' => 'existencias-pt', 'module' => 'frigorifico.cargas', 'label' => 'Existencias PT', 'href' => '/oficina/frigorifico/existencias', 'permissions' => ['puede_consultar_cargas']],
         ],
         'materiales' => [

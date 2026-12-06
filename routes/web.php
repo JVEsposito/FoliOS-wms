@@ -33,6 +33,7 @@ Route::redirect('/oficina/cargas', '/oficina/frigorifico/despacho/cargas', 301);
 Route::redirect('/oficina/frigorifico/calendario-embarques', '/oficina/frigorifico/despacho/calendario', 301);
 Route::view('/oficina/frigorifico/despacho/cargas', 'office.loads');
 Route::view('/oficina/frigorifico/despacho/nacional', 'office.national-dispatch');
+Route::view('/oficina/frigorifico/transferencias-clientes', 'office.client-transfers');
 Route::view('/oficina/frigorifico/despacho/estatus', 'office.load-status');
 Route::view('/oficina/frigorifico/despacho/pantalla', 'office.dispatch-screen');
 Route::view('/oficina/frigorifico/despacho/calendario', 'office.shipment-calendar');

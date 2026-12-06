@@ -71,7 +71,7 @@ final class FolioLeido
             ->whereIn('id', $folioIds)
             ->whereIn('tipo_bulto', ['pallet', 'saldo'])
             ->get([
-                'id', 'numero_folio', 'tipo_bulto', 'estado_operacional', 'activo', 'temporada_id', 'exportadora',
+                'id', 'numero_folio', 'tipo_bulto', 'estado_operacional', 'activo', 'temporada_id', 'exportadora', 'cliente_comercial_id',
                 'marca', 'variedad', 'calibre', 'datos_externos', 'updated_at',
             ]);
 
@@ -93,7 +93,8 @@ final class FolioLeido
             $cajas = $composicion !== []
                 ? array_sum(array_map(fn (array $linea): int => (int) ($linea['cantidad_cajas'] ?? 0), $composicion))
                 : (int) ($externos['cantidad_cajas'] ?? 0);
-            [$clienteId, $clienteNombre] = $contexto->cliente($clientes->get($folio->id), $folio->exportadora);
+            // Tras una transferencia entre clientes manda el cliente comercial (asume el almacenaje).
+            [$clienteId, $clienteNombre] = $contexto->cliente($folio->cliente_comercial_id ?? $clientes->get($folio->id), $folio->exportadora);
 
             $leidos[$folio->id] = new self(
                 id: $folio->id,
