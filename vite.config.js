@@ -35,6 +35,8 @@ export default defineConfig({
                 'resources/js/office-loads.js',
                 'resources/css/office-national-dispatch.css',
                 'resources/js/office-national-dispatch.js',
+                'resources/css/office-client-transfers.css',
+                'resources/js/office-client-transfers.js',
                 'resources/css/office-load-status.css',
                 'resources/js/office-load-status.js',
                 'resources/css/office-dispatch-screen.css',

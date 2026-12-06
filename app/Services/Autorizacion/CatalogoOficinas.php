@@ -76,6 +76,7 @@ class CatalogoOficinas
         ['frigorifico', 'Discrepancias', '/oficina/frigorifico/discrepancias', 'frigorifico.camaras', ['puede_supervisar']],
         ['frigorifico', 'Cargas', '/oficina/frigorifico/despacho/cargas', 'frigorifico.cargas', ['puede_consultar_catalogo_cargas']],
         ['frigorifico', 'Despacho nacional', '/oficina/frigorifico/despacho/nacional', 'frigorifico.cargas', ['puede_consultar_catalogo_cargas']],
+        ['frigorifico', 'Transferencias entre clientes', '/oficina/frigorifico/transferencias-clientes', 'frigorifico.cargas', ['puede_consultar_catalogo_cargas']],
         ['frigorifico', 'Estatus operativo', '/oficina/frigorifico/despacho/estatus', 'frigorifico.cargas', ['puede_consultar_cargas']],
         ['frigorifico', 'Calendario de embarques', '/oficina/frigorifico/despacho/calendario', 'frigorifico.cargas', ['puede_consultar_catalogo_cargas']],
         ['frigorifico', 'Pantalla de despacho', '/oficina/frigorifico/despacho/pantalla', 'frigorifico.cargas', ['puede_consultar_cargas']],

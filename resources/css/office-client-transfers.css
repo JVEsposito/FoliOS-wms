@@ -1,0 +1,11 @@
+/* Transferencias entre clientes: reutiliza la base de Despacho nacional. */
+.transfer-review {
+    display: grid;
+    inline-size: 100%;
+    gap: 8px;
+}
+
+.transfer-review > p { color: var(--text-strong); font-weight: 650; }
+.transfer-review .national-table { margin-top: 0; }
+.transfer-review .national-error { padding-inline-start: 18px; }
+.transfer-review .national-error:empty { display: none; }
