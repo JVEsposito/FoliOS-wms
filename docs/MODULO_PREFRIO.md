@@ -92,6 +92,15 @@ La relación histórica permite que el mismo folio participe posteriormente en o
 
 Los estados `borrador`, `cargando` y `listo_para_iniciar` admiten carga de folios. Si se agrega o retira un folio después de confirmar el armado, el proceso vuelve a `cargando` y debe confirmarse nuevamente antes de iniciar. Durante el enfriado se pueden finalizar folios por separado.
 
+Un retiro durante el armado libera inmediatamente el folio para cargarlo en otro
+túnel o reingresarlo al mismo proceso, siempre que conserve las condiciones de
+ingreso a Prefrío. Cada entrada tiene su propia asignación: conserva posición,
+temperatura, horas, responsables y eventos aunque el folio vuelva a entrar.
+Los registros retirados o cancelados no bloquean una nueva carga. Los folios que
+siguen dentro del túnel y las salidas parciales pendientes de retiro físico sí la
+bloquean, incluso si el proceso ya cerró. No se permite más de una entrada vigente
+del mismo folio, y las visitas retiradas no se cuentan en el enfriado ni en R-41.
+
 La Oficina y la tablet muestran la hora de planta. **Iniciar proceso** registra el momento en que arrancó el túnel y admite una hora anterior a la captura del armado. Las lecturas y el término se ordenan a partir de ese inicio térmico. La base guarda los instantes en UTC. En el escaneo de la tablet, dejar la hora vacía registra la hora del escaneo.
 
 ### Salidas parciales
@@ -130,7 +139,7 @@ P03 / P04 = profundidad 2
 
 El proceso impide:
 
-- repetir un folio;
+- cargar simultáneamente más de una vez el mismo folio;
 - compartir una posición que contiene un pallet completo;
 - cargar un pallet completo en una posición ocupada;
 - mezclar pallets completos con saldos en una posición;

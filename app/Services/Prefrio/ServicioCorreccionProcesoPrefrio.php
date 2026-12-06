@@ -582,12 +582,17 @@ class ServicioCorreccionProcesoPrefrio
 
     private function validarPosiciones(ProcesoPrefrio $proceso): void
     {
-        $grupos = $proceso->folios()
+        $asignaciones = $proceso->folios()
             ->enTunel()
             ->with('folio:id,numero_folio,tipo_bulto')
             ->lockForUpdate()
-            ->get()
-            ->groupBy('posicion_tunel_prefrio_id');
+            ->get();
+
+        if ($asignaciones->groupBy('folio_id')->contains(fn ($visitas): bool => $visitas->count() > 1)) {
+            throw new ConflictoOperacion('Un folio solo puede tener una entrada vigente en el mismo proceso de prefrío.');
+        }
+
+        $grupos = $asignaciones->groupBy('posicion_tunel_prefrio_id');
 
         foreach ($grupos as $asignaciones) {
             if ($asignaciones->count() <= 1) {

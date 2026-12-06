@@ -86,12 +86,7 @@ class ProcesoPrefrioFolio extends Model implements PerteneceATemporada
 
     public function scopeImpideNuevaCarga(Builder $consulta): Builder
     {
-        return $consulta->where(fn (Builder $asignacion): Builder => $asignacion
-            ->pendienteRetiroParcial()
-            ->orWhere(fn (Builder $registro): Builder => $registro
-                ->where(fn (Builder $folios): Builder => $folios
-                    ->whereNull('finalizado_parcial_at')->orWhereNull('retirado_at'))
-                ->whereHas('proceso', fn (Builder $proceso): Builder => $proceso->whereIn('estado', EstadoProcesoPrefrio::activos()))));
+        return $consulta->enTunelOperativo();
     }
 
     public function scopeEnTunelOperativo(Builder $consulta): Builder
