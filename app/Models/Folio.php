@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'calibre',
     'marca',
     'exportadora',
+    'cliente_comercial_id',
     'origen_sistema',
     'identificador_externo',
     'estado_integracion',
@@ -73,6 +74,12 @@ class Folio extends Model implements PerteneceATemporada
                     'No existe una temporada global activa. Un administrador debe activarla desde Accesos.',
                 );
         });
+    }
+
+    /** Cliente comercial actual tras una transferencia entre clientes; Finanzas lo cobra. */
+    public function clienteComercial(): BelongsTo
+    {
+        return $this->belongsTo(Cliente::class, 'cliente_comercial_id');
     }
 
     public function temporada(): BelongsTo

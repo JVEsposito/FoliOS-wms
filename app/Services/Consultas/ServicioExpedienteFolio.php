@@ -9,6 +9,7 @@ use App\Models\Movimiento;
 use App\Models\PartidaNacionalPt;
 use App\Models\ProcesoPrefrioFolio;
 use App\Models\Repaletizaje;
+use App\Models\TransferenciaClientePtFolio;
 use App\Models\User;
 use App\Models\ValidacionPallet;
 use App\Services\Folios\ServicioEliminacionFolioManual;
@@ -80,6 +81,7 @@ class ServicioExpedienteFolio
             ->concat($this->eventosCambiosAtributos($folio))
             ->concat($this->trazabilidadCargas->eventos($folio))
             ->concat($this->eventosDespachoNacional($folio))
+            ->concat($this->eventosTransferenciaCliente($folio))
             ->concat($eliminacion ? [[
                 'tipo' => 'eliminacion',
                 'fecha' => $eliminacion['eliminado_at'],
@@ -167,6 +169,28 @@ class ServicioExpedienteFolio
                 'repaletizajes' => $repaletizajes->count(),
             ],
         ];
+    }
+
+    /** Traspasos del folio completo entre clientes (compra dentro de la planta). */
+    private function eventosTransferenciaCliente(Folio $folio): Collection
+    {
+        return TransferenciaClientePtFolio::query()
+            ->where('folio_id', $folio->id)
+            ->with(['transferencia.clienteOrigen:id,nombre', 'transferencia.clienteDestino:id,nombre', 'transferencia.usuario:id,name'])
+            ->get()
+            ->map(fn (TransferenciaClientePtFolio $linea): array => [
+                'tipo' => 'transferencia_cliente',
+                'fecha' => $linea->transferencia->transferida_at->toIso8601String(),
+                'titulo' => 'Transferido a '.$linea->transferencia->clienteDestino?->nombre,
+                'descripcion' => $linea->transferencia->motivo,
+                'meta' => array_filter([
+                    'Transferencia' => $linea->transferencia->codigo,
+                    'Vendedor' => $linea->transferencia->clienteOrigen?->nombre,
+                    'Referencia' => $linea->transferencia->referencia,
+                    'Cajas' => $linea->cajas,
+                    'Responsable' => $linea->transferencia->usuario?->name,
+                ], fn ($valor): bool => $valor !== null),
+            ]);
     }
 
     private function eventosDespachoNacional(Folio $folio): Collection

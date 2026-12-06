@@ -1624,6 +1624,7 @@ class AlcanceOperacionalUsuario
             'puede_resolver_reparacion_carga' => $this->puedeResolverReparacionCarga($usuario),
             'puede_enviar_folios_anden' => $this->puedeEnviarFoliosAnden($usuario),
             'puede_cerrar_despacho_frigorifico' => $this->puedeCerrarDespachoFrigorifico($usuario),
+            'puede_transferir_clientes_pt' => $this->puedeResolverComercialmenteCarga($usuario),
             'puede_regularizar_despacho_frigorifico' => $this->puedeRegularizarDespachoFrigorifico($usuario),
             'puede_gestionar_andenes' => $this->puedeGestionarAndenes($usuario),
             'puede_consultar_despachos_materiales' => $this->puedeConsultarDespachosMateriales($usuario),

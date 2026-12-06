@@ -115,6 +115,7 @@ use App\Http\Controllers\Api\SupervisionMaterialesController;
 use App\Http\Controllers\Api\TableroDespachoController;
 use App\Http\Controllers\Api\TomaInventarioMaterialController;
 use App\Http\Controllers\Api\TransferenciaClienteMaterialController;
+use App\Http\Controllers\Api\TransferenciaClientePtController;
 use App\Http\Controllers\Api\TransformacionMaterialController;
 use App\Http\Controllers\Api\TunelPrefrioController;
 use App\Http\Controllers\Api\UnidadMaterialController;
@@ -703,6 +704,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/materiales/supervision/evidencia/{fuente}/{id}', [SupervisionMaterialesController::class, 'evidencia']);
     });
     Route::post('/materiales/inventario/{folioMaterial}/transferir-cliente', [TransferenciaClienteMaterialController::class, 'store'])->middleware('can:transferir-folios-materiales-clientes');
+    Route::middleware('can:consultar-catalogo-cargas')->group(function (): void {
+        Route::get('/transferencias-cliente-pt', [TransferenciaClientePtController::class, 'index']);
+        Route::get('/transferencias-cliente-pt/opciones', [TransferenciaClientePtController::class, 'opciones']);
+        Route::post('/transferencias-cliente-pt/revisar', [TransferenciaClientePtController::class, 'revisar']);
+        Route::post('/transferencias-cliente-pt', [TransferenciaClientePtController::class, 'store']);
+    });
     Route::get('/materiales/transferencias-clientes/opciones', [TransferenciaClienteMaterialController::class, 'opciones'])->middleware('can:transferir-folios-materiales-clientes');
     Route::get('/materiales/transferencias-clientes/exportar.csv', [TransferenciaClienteMaterialController::class, 'csv']);
     Route::get('/materiales/transferencias-clientes', [TransferenciaClienteMaterialController::class, 'index']);
