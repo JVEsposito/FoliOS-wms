@@ -142,6 +142,51 @@ class RecepcionFrutaEmbaladaApiTest extends TestCase
         $this->getJson('/api/recepciones-fruta-embalada?estado=aceptada')->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_catalogo_de_captura_carga_csg_y_productos_por_regla_sin_pares_precalculados(): void
+    {
+        $articulo = ArticuloValidacion::findOrFail($this->payload['pallets'][0]['articulo_validacion_id']);
+        $articulo->update(['especie_validacion_id' => EspecieValidacion::first()->id]);
+        DB::table('combinaciones_validacion')->delete();
+        $parametros = ['formato' => 'captura-v1', 'cliente_id' => $this->payload['cliente_id']];
+        $ruta = '/api/recepciones-fruta-embalada/catalogo-pt?';
+        $this->getJson($ruta.http_build_query($parametros))->assertOk()
+            ->assertJsonCount(1, 'origenes')->assertJsonCount(0, 'articulos')->assertJsonMissingPath('combinaciones');
+        $parametros['origen_validacion_id'] = $this->payload['pallets'][0]['origen_validacion_id'];
+        $this->getJson($ruta.http_build_query($parametros))->assertOk()
+            ->assertJsonPath('articulos.0.id', $articulo->id)->assertJsonPath('articulos.0.variedad', 'THOMPSON');
+        $this->assertDatabaseCount('combinaciones_validacion', 0);
+        DB::table('csg_variedades_validacion')->delete();
+        $this->getJson($ruta.http_build_query($parametros))->assertOk()->assertJsonCount(0, 'articulos');
+    }
+
+    public function test_catalogo_de_captura_rechaza_cliente_inactivo_csg_ajeno_y_conserva_la_regla_legada(): void
+    {
+        $parametros = ['formato' => 'captura-v1', 'cliente_id' => $this->payload['cliente_id'], 'origen_validacion_id' => $this->payload['pallets'][0]['origen_validacion_id']];
+        $ruta = '/api/recepciones-fruta-embalada/catalogo-pt?';
+        $this->getJson($ruta.http_build_query($parametros))->assertOk()->assertJsonCount(1, 'articulos');
+        DB::table('combinaciones_validacion')->delete();
+        $this->getJson($ruta.http_build_query($parametros))->assertOk()->assertJsonCount(0, 'articulos');
+        $this->getJson($ruta.http_build_query([...$parametros, 'origen_validacion_id' => (string) Str::uuid()]))
+            ->assertUnprocessable()->assertJsonValidationErrors('origen_validacion_id');
+        Cliente::whereKey($this->payload['cliente_id'])->update(['activo' => false]);
+        $this->getJson($ruta.http_build_query($parametros))->assertUnprocessable()->assertJsonValidationErrors('cliente_id');
+    }
+
+    public function test_recepcion_acepta_un_csg_de_cualquiera_de_los_catalogos_activos_del_mismo_cliente(): void
+    {
+        $segundo = ClienteValidacion::create(['temporada_id' => $this->payload['temporada_id'], 'cliente_id' => $this->payload['cliente_id'], 'nombre' => 'Otro catálogo del cliente', 'activo' => true]);
+        OrigenValidacion::whereKey($this->payload['pallets'][0]['origen_validacion_id'])->update(['cliente_validacion_id' => $segundo->id]);
+        ArticuloValidacion::whereKey($this->payload['pallets'][0]['articulo_validacion_id'])->update(['cliente_validacion_id' => $segundo->id]);
+        $id = $this->postJson('/api/recepciones-fruta-embalada', $this->payload)->assertCreated()->json('data.id');
+        $version = $this->getJson('/api/recepciones-fruta-embalada/'.$id.'/aceptacion')->assertOk()->json('data.revision.version');
+        $operacion = ['operacion_id' => (string) Str::uuid(), 'version' => $version];
+        $this->postJson('/api/recepciones-fruta-embalada/'.$id.'/aceptar', $operacion)->assertOk()->assertJsonPath('data.estado', 'aceptada');
+        $this->postJson('/api/recepciones-fruta-embalada/'.$id.'/aceptar', $operacion)->assertOk();
+        $this->assertDatabaseCount('folios', 1);
+        $this->assertDatabaseHas('folios', ['numero_folio' => 'EX-001', 'origen_sistema' => 'recepcion_externa']);
+        $this->assertDatabaseCount('aceptaciones_fruta_embalada', 1);
+    }
+
     public function test_consulta_no_escribe_y_token_tablet_exige_habilidad_del_modulo(): void
     {
         $this->usuario->update(['rol' => RolUsuario::Consulta]);

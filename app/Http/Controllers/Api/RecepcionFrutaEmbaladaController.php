@@ -12,11 +12,13 @@ use App\Models\PlantaOrigen;
 use App\Models\RecepcionFrutaEmbalada;
 use App\Models\User;
 use App\Services\Jornadas\CalendarioOperativo;
+use App\Services\RecepcionFrutaEmbalada\CatalogoCapturaRecepcionFrutaEmbalada;
 use App\Services\RecepcionFrutaEmbalada\ServicioBorradorRecepcionFrutaEmbalada;
 use App\Services\Temporadas\ServicioTemporadaActiva;
 use App\Services\Validacion\CatalogoOperativoValidacion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -58,6 +60,20 @@ class RecepcionFrutaEmbaladaController extends Controller
 
     public function catalogoPt(Request $request, ServicioTemporadaActiva $temporadas, CatalogoOperativoValidacion $operativo): Response
     {
+        if ($request->query('formato') === 'captura-v1') {
+            $datos = $request->validate(['cliente_id' => ['required', 'uuid'], 'origen_validacion_id' => ['nullable', 'uuid']]);
+
+            return DB::transaction(function () use ($temporadas, $datos): Response {
+                $temporada = $temporadas->buscarConBloqueoCompartido();
+                abort_unless($temporada, 404, 'No existe una temporada activa para recepción.');
+
+                return response()->json([
+                    'temporada' => $temporada,
+                    ...app(CatalogoCapturaRecepcionFrutaEmbalada::class)->datos($temporada->id, $datos['cliente_id'], $datos['origen_validacion_id'] ?? null),
+                ])->header('Cache-Control', 'private, no-store');
+            });
+        }
+
         return app(CatalogoValidacionController::class)($request, $temporadas, $operativo);
     }
 
