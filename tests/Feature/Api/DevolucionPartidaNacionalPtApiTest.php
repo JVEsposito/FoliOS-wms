@@ -161,6 +161,20 @@ class DevolucionPartidaNacionalPtApiTest extends TestCase
         $this->assertSame(1, ReingresoFolioCamara::count());
     }
 
+    public function test_no_devuelve_partida_de_otra_temporada(): void
+    {
+        $ctx = $this->crearContextoFrio(1, 'DVT');
+        $original = $this->folioMixto($ctx['folios'][0]);
+        $this->withToken($ctx['tokenOficina']);
+        $partida = $this->separar($original, 12, '1002');
+        $this->crearTemporadaActivaPrueba(['codigo' => 'TEMP-SIGUIENTE', 'nombre' => 'Temporada siguiente',
+            'fecha_inicio' => now()->addYear()->toDateString(), 'fecha_termino' => now()->addYears(2)->toDateString()]);
+
+        $this->devolver($partida['id'], ['operacion_id' => (string) Str::uuid(), 'numero_folio' => 'NUEVO-TMP'])
+            ->assertConflict()->assertJsonPath('codigo', 'temporada_no_activa');
+        $this->assertSame(0, Folio::query()->where('numero_folio', 'NUEVO-TMP')->count());
+    }
+
     public function test_no_devuelve_partida_despachada_ni_sin_permiso(): void
     {
         $ctx = $this->crearContextoFrio(2, 'DVD');

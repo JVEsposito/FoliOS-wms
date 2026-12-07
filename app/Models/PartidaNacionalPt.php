@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\ImpideEliminacionFisica;
+use App\Models\Concerns\TemporadaPorColumna;
+use App\Models\Contracts\PerteneceATemporada;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -14,9 +16,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'id', 'temporada_id', 'folio_origen_id', 'folio_id', 'despacho_id', 'user_id', 'cajas', 'motivo', 'payload_hash', 'snapshot',
     'operacion_devolucion_id', 'devolucion_payload_hash', 'motivo_devolucion', 'devuelta_por_user_id', 'devuelta_at', 'folio_devuelto_id',
 ])]
-class PartidaNacionalPt extends Model
+// Devolver una partida escribe sobre la temporada de la partida: solo la activa (AsegurarTemporadaActivaDelRegistro).
+class PartidaNacionalPt extends Model implements PerteneceATemporada
 {
-    use HasUuids, ImpideEliminacionFisica;
+    use HasUuids, ImpideEliminacionFisica, TemporadaPorColumna;
 
     protected $table = 'partidas_nacionales_pt';
 
