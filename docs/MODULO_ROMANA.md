@@ -176,6 +176,33 @@ En el expediente, **Corregir N° de guía** cambia solo el número de una o más
 
 La corrección completa de una recepción validada, que también edita el número, ahora lo propaga igual.
 
+### Corrección del cliente por el administrador
+
+En el expediente, **Corregir cliente** sirve cuando la digitadora eligió el cliente equivocado. Por ejemplo, un productor que trabaja con dos clientes y su guía quedó a nombre del otro. Todo pasa al cliente correcto **como si siempre hubiera sido suyo**. Para un cambio de dueño de fruta ya recibida está la transferencia de folios PT (`docs/TRANSFERENCIA_CLIENTES_PT.md`).
+
+Funciona en cualquier etapa (ingreso, Validación MP o cerrada), solo en la temporada activa y no en recepciones anuladas o eliminadas. Pasan al cliente correcto:
+
+- la recepción, con el código y el nombre del cliente que leen Finanzas, el aviso de recibo y los listados;
+- sus guías de ingreso;
+- todos sus asientos de la cuenta de envases. No se crean asientos nuevos: la guía desaparece del estado de cuenta del cliente equivocado y aparece en el del correcto, con la misma existencia física;
+- las reasignaciones de productor de esas guías;
+- sus lotes de materia prima y sus retenciones SAG;
+- el registro de defectos.
+
+Se rechaza sin cambiar nada cuando:
+
+- el cliente es el mismo o no está activo;
+- el cliente correcto ya tiene registrada en la temporada una de las guías de ingreso, o la guía de salida ya descontó envases en un despacho suyo;
+- un CSG de los segmentos de Validación MP no está asociado al cliente correcto;
+- la guía está reasignada a otra cuenta, o la salida de envases ya está conciliada con un despacho;
+- un lote ya entró a proceso: tiene entregas, está en una orden de proceso o tiene folios PT. Primero se saca de la orden o se anula la entrega, y después se corrige.
+
+Otros detalles:
+
+- Queda el evento `cliente_corregido` con «cliente anterior → nuevo», el motivo y quién lo hizo.
+- Ruta: `PUT /api/romana/recepciones/{recepcion}/cliente`, con `operacion_id`, `version_conocida`, `cliente_id` y `motivo` (de 10 a 2000 caracteres).
+- Permiso: `corregir-recepciones-validadas` (administración).
+
 ### Fecha real de una recepción digitada después
 
 Cuando la recepción de la noche se digita al día siguiente, FoliOS la fecha con el momento del registro y la cuenta en la jornada equivocada. En el expediente, **Corregir fecha real** deja la fecha y hora en que el camión llegó y, si ya hizo el destare, en que salió. El formulario usa la hora de planta y muestra cuándo se digitó.
