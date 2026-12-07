@@ -682,13 +682,18 @@ class ServicioReservasTareasMovimiento
         $expiradas = 0;
 
         foreach ($ids as $id) {
-            $referencia = ReservaTareaMovimiento::query()->with('tareaMovimiento')->find($id)?->tareaMovimiento;
+            $reservaLeida = ReservaTareaMovimiento::query()->with('tareaMovimiento')->find($id);
+            $referencia = $reservaLeida?->tareaMovimiento;
             if (! $referencia) {
                 continue;
             }
-            $expirada = DB::transaction(function () use ($id, $referencia): bool {
-                // El barrido debe seguir el orden de asumir/renovar/liberar:
+            $camaras = $this->camarasDeExpiracion($referencia, $reservaLeida->posicion_destino_id);
+            $expirada = DB::transaction(function () use ($id, $referencia, $camaras): bool {
+                // Cámaras primero, como todas las operaciones (cámaras -> posiciones -> folios): expirar
+                // incrementa revision_reservas, y tomar la cámara al final formaba un ciclo con quien ya
+                // la tiene y lee reservas. Luego el orden de asumir/renovar/liberar:
                 // folios -> tarea -> maniobra -> reserva. Nunca reserva -> tarea.
+                Camara::query()->whereIn('id', $camaras)->orderBy('id')->lockForUpdate()->get(['id']);
                 app(ServicioExclusionPallet::class)->bloquearFolios($referencia);
                 $tarea = TareaMovimiento::query()->lockForUpdate()->find($referencia->id);
                 if (! $tarea || $tarea->folio_id !== $referencia->folio_id
@@ -701,7 +706,9 @@ class ServicioReservasTareasMovimiento
                 $reserva = ReservaTareaMovimiento::query()->lockForUpdate()->find($id);
                 if (! $reserva || $reserva->tarea_movimiento_id !== $tarea->id
                     || $reserva->estado !== EstadoReservaTareaMovimiento::Activa
-                    || $reserva->vence_at->gt(now())) {
+                    || $reserva->vence_at->gt(now())
+                    // Si cambió de cámara después de la lectura, la toma el próximo barrido.
+                    || array_diff($this->camarasDeExpiracion($tarea, $reserva->posicion_destino_id), $camaras) !== []) {
                     return false;
                 }
 
@@ -712,6 +719,23 @@ class ServicioReservasTareasMovimiento
         }
 
         return $expiradas;
+    }
+
+    /**
+     * Cámaras que expirar una reserva puede tocar: las de la tarea y la del destino reservado.
+     *
+     * @return list<string>
+     */
+    private function camarasDeExpiracion(TareaMovimiento $tarea, ?string $posicionDestinoId): array
+    {
+        $camaras = array_filter([
+            $tarea->camara_origen_id,
+            $tarea->camara_destino_id,
+            $posicionDestinoId ? Posicion::query()->whereKey($posicionDestinoId)->value('camara_id') : null,
+        ]);
+        sort($camaras);
+
+        return array_values(array_unique($camaras));
     }
 
     private function bloquearDestinoDisponible(TareaMovimiento $tarea): ?Posicion
