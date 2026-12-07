@@ -94,6 +94,7 @@
                             <button class="secondary-button is-hidden" id="correctGrossWeightButton" type="button">Corregir peso bruto</button>
                             <button class="secondary-button is-hidden" id="correctTareButton" type="button">Corregir tara</button>
                             <button class="secondary-button is-hidden" id="guideNumberButton" type="button">Corregir N° de guía</button>
+                            <button class="secondary-button is-hidden" id="clientCorrectionButton" type="button">Corregir cliente</button>
                             <button class="secondary-button is-hidden" id="integralCorrectionButton" type="button">Corregir recepción validada</button>
                             <button class="secondary-button is-hidden" id="containerAccountCorrectionButton" type="button">Corregir cuenta de envases</button>
                             <button class="primary-button is-hidden" id="confirmEntryButton" type="button">Confirmar ingreso</button>
@@ -139,6 +140,7 @@
         </dialog>
         <dialog class="weighbridge-dialog integral-dialog" id="integralCorrectionDialog" aria-label="Corregir recepción validada"></dialog>
         <dialog class="weighbridge-dialog" id="guideNumberDialog" aria-label="Corregir N° de guía"></dialog>
+        <dialog class="weighbridge-dialog" id="clientCorrectionDialog" aria-label="Corregir cliente"></dialog>
         <dialog class="weighbridge-dialog weighbridge-dialog--compact" id="realDateDialog" aria-label="Corregir fecha real" data-zone="{{ config('app.operational_timezone') }}"></dialog>
         <dialog class="weighbridge-dialog weighbridge-dialog--compact" id="grossWeightDialog" aria-labelledby="grossWeightTitle">
             <form class="weighbridge-dialog__shell" id="grossWeightForm">
