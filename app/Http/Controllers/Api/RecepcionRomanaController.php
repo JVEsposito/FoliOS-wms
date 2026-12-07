@@ -36,6 +36,7 @@ use App\Services\Romana\ObservacionConteoRecepcion;
 use App\Services\Romana\ProductoresRecepcion;
 use App\Services\Romana\ServicioAjusteCuentaEnvasesRecepcion;
 use App\Services\Romana\ServicioAnulacionRecepcionRomana;
+use App\Services\Romana\ServicioCorreccionClienteRecepcion;
 use App\Services\Romana\ServicioCorreccionIntegralRecepcion;
 use App\Services\Romana\ServicioCorreccionNumeroGuia;
 use App\Services\Romana\ServicioFechaRealRecepcionRomana;
@@ -264,6 +265,18 @@ class RecepcionRomanaController extends Controller
             'motivo' => ['required', 'string', 'min:10', 'max:2000'],
             'guias' => ['required', 'array', 'min:1', 'max:20'], 'guias.*.id' => ['required', 'uuid', 'distinct'],
             'guias.*.numero_guia_despacho' => ['required', 'string', 'max:80'],
+        ]);
+        $recepcion = $servicio->corregir($recepcion, $datos, $request->user());
+
+        return response()->json(['data' => $this->recepcion($recepcion->refresh(), true)]);
+    }
+
+    /** Se digitó el cliente equivocado: la recepción, sus guías, envases y lotes pasan al cliente correcto. */
+    public function corregirCliente(Request $request, RecepcionRomana $recepcion, ServicioCorreccionClienteRecepcion $servicio): JsonResponse
+    {
+        $datos = $request->validate([
+            'operacion_id' => ['required', 'uuid'], 'version_conocida' => ['required', 'integer', 'min:1'],
+            'cliente_id' => ['required', 'uuid'], 'motivo' => ['required', 'string', 'min:10', 'max:2000'],
         ]);
         $recepcion = $servicio->corregir($recepcion, $datos, $request->user());
 
