@@ -196,8 +196,9 @@ class ServicioExpedienteFolio
     private function eventosDespachoNacional(Folio $folio): Collection
     {
         return PartidaNacionalPt::query()
-            ->where(fn ($q) => $q->where('folio_origen_id', $folio->id)->orWhere('folio_id', $folio->id))
-            ->with(['usuario:id,name', 'despacho.usuario:id,name'])
+            ->where(fn ($q) => $q->where('folio_origen_id', $folio->id)->orWhere('folio_id', $folio->id)
+                ->orWhere('folio_devuelto_id', $folio->id))
+            ->with(['usuario:id,name', 'despacho.usuario:id,name', 'folioDevuelto:id,numero_folio', 'devueltaPor:id,name'])
             ->get()
             ->flatMap(function (PartidaNacionalPt $partida): array {
                 $eventos = [[
@@ -222,6 +223,20 @@ class ServicioExpedienteFolio
                             'Guía' => $despacho->guia,
                             'Cajas' => $partida->cajas,
                             'Responsable' => $despacho->usuario?->name,
+                        ],
+                    ];
+                }
+                if ($partida->devuelta_at !== null) {
+                    $eventos[] = [
+                        'tipo' => 'despacho_nacional',
+                        'fecha' => $partida->devuelta_at->toIso8601String(),
+                        'titulo' => 'Devuelta de mercado nacional',
+                        'descripcion' => $partida->motivo_devolucion,
+                        'meta' => [
+                            'Folio nacional' => $partida->snapshot['folio_nacional'],
+                            'Folio devuelto' => $partida->folioDevuelto?->numero_folio,
+                            'Cajas' => $partida->cajas,
+                            'Responsable' => $partida->devueltaPor?->name,
                         ],
                     ];
                 }
