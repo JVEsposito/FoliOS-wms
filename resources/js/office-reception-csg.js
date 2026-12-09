@@ -18,6 +18,58 @@ const date = (value) => value.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3-$2-$1');
 const weight = (value) => kilograms.format(value);
 let activeReport = null;
 let working = false;
+let defaultDates = null;
+let selectedScope = 'global';
+
+function tableHead(id, names) {
+    byId(id).innerHTML = `<tr>${names.map((name) => `<th scope="col">${name}</th>`).join('')}</tr>`;
+}
+
+function renderGlobal(report) {
+    const { periodo, totales, resumen, detalle, paginacion } = report;
+    byId('receptionCsgClient').textContent = periodo.desde === periodo.hasta
+        ? 'Informe diario de recepción de fruta' : 'Informe global de recepción de fruta';
+    const range = periodo.desde === periodo.hasta ? date(periodo.desde) : `${date(periodo.desde)} al ${date(periodo.hasta)}`;
+    byId('receptionCsgPeriod').textContent = `${range} · Temporada ${report.temporada.codigo} · Todos los clientes`;
+    const localTime = (value) => new Intl.DateTimeFormat('es-CL', {
+        timeZone: periodo.zona_horaria, dateStyle: 'short', timeStyle: 'short',
+    }).format(new Date(value));
+    const generated = byId('receptionCsgGenerated');
+    generated.textContent = `${report.planta || 'Planta'} · Generado ${localTime(report.generado_at)} · Ingresos desde ${localTime(periodo.inicio_at)} hasta ${localTime(periodo.fin_exclusivo_at)} (límite final exclusivo) · ${periodo.zona_horaria}`;
+    generated.hidden = false;
+    byId('receptionCsgTotals').innerHTML = [
+        ['Kilos netos totales', `${weight(totales.kilos_netos)} kg`],
+        ['Recepciones de fruta', weight(totales.recepciones)],
+        ['Clientes', weight(totales.clientes)],
+    ].map(([label, value]) => `<div class="eui-panel"><dt>${label}</dt><dd>${value}</dd></div>`).join('');
+    byId('receptionCsgBalance').hidden = true;
+    byId('receptionCsgSummaryTitle').textContent = 'Resumen por cliente';
+    tableHead('receptionCsgSummaryHead', ['Cliente', 'Recepciones', 'Kg netos', '% del total']);
+    byId('receptionCsgSummary').innerHTML = resumen.map((row) => `<tr>
+        <td><strong>${escape(row.codigo)} · ${escape(row.cliente)}</strong></td>
+        <td class="eui-numeric">${weight(row.recepciones)}</td><td class="eui-numeric">${weight(row.kilos)}</td>
+        <td class="eui-numeric">${weight(row.participacion)} %</td>
+    </tr>`).join('') + (resumen.length ? `<tr><th scope="row">Total general</th>
+        <td class="eui-numeric">${weight(totales.recepciones)}</td><td class="eui-numeric"><strong>${weight(totales.kilos_netos)}</strong></td>
+        <td class="eui-numeric">${totales.kilos_netos > 0 ? '100 %' : '—'}</td></tr>`
+        : '<tr><td colspan="4">Sin recepciones de fruta cerradas en el período.</td></tr>');
+    byId('receptionCsgChartTitle').textContent = 'Kilos netos por cliente';
+    const highest = Math.max(1, ...resumen.map((row) => row.kilos));
+    byId('receptionCsgChart').innerHTML = resumen.map((row) => `<li>
+        <span>${escape(row.cliente)}</span><span class="report-csg__bar" style="--reception-csg-bar: ${100 * row.kilos / highest}%" aria-hidden="true"></span>
+        <strong>${weight(row.kilos)} kg</strong>
+    </li>`).join('') || '<li class="report-csg__chart-empty">Sin datos para graficar.</li>';
+    tableHead('receptionCsgDetailHead', ['Ingreso', 'Recepción', 'Guía(s)', 'Cliente', 'Kg netos']);
+    byId('receptionCsgDetail').innerHTML = detalle.map((row) => `<tr>
+        <td><time datetime="${escape(row.fecha)}">${escape(date(row.fecha))}</time></td>
+        <td><strong>${escape(row.recepcion)}</strong></td><td>${escape(row.guia)}</td>
+        <td>${escape(row.cliente)}</td><td class="eui-numeric">${weight(row.kilos)}</td>
+    </tr>`).join('') || '<tr><td colspan="5">Sin recepciones en esta página.</td></tr>';
+    byId('receptionCsgPager').hidden = paginacion.paginas < 2;
+    byId('receptionCsgPage').textContent = `Página ${paginacion.pagina} de ${paginacion.paginas}`;
+    byId('receptionCsgNote').textContent = 'Mismas recepciones de fruta cerradas y jornada del gráfico de Gerencia, incluidos los kilos pendientes de CSG. Hasta 3 decimales; el gráfico redondea los kilos que muestra. El PDF se genera con los datos vigentes al descargar.';
+    result.hidden = false;
+}
 
 async function request(path, accept = 'application/json') {
     const token = localStorage.getItem(tokenKey);
@@ -44,6 +96,12 @@ function showError(message = '') {
 }
 
 function render(report) {
+    if (report.alcance === 'global') return renderGlobal(report);
+    byId('receptionCsgGenerated').hidden = true;
+    byId('receptionCsgSummaryTitle').textContent = 'Resumen por CSG';
+    tableHead('receptionCsgSummaryHead', ['CSG', 'Productor', 'Lotes', 'Kg netos']);
+    tableHead('receptionCsgDetailHead', ['Ingreso', 'Recepción', 'Guía', 'Lote', 'CSG', 'Variedad', 'Kg netos']);
+    byId('receptionCsgNote').textContent = 'Los kilos por CSG corresponden a lotes confirmados.';
     const { cliente, temporada, periodo, totales, resumen, grafico, detalle, paginacion } = report;
     byId('receptionCsgClient').textContent = cliente.nombre;
     const range = periodo.desde === periodo.hasta ? date(periodo.desde) : `${date(periodo.desde)} al ${date(periodo.hasta)}`;
@@ -119,9 +177,18 @@ async function consult(path, params, page) {
 }
 
 form.addEventListener('input', () => {
+    if (working) return;
     activeReport = null;
     result.hidden = true;
+    setBusy(false);
     showError();
+});
+form.elements.cliente.addEventListener('change', () => {
+    const scope = form.elements.cliente.value === 'global' ? 'global' : 'individual';
+    if (defaultDates && form.elements.desde.value === defaultDates[selectedScope] && !form.elements.hasta.value) {
+        form.elements.desde.value = defaultDates[scope];
+    }
+    selectedScope = scope;
 });
 form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -164,14 +231,15 @@ async function loadOptions() {
         const response = await request(`${apiRoot}/opciones`);
         const { data } = await response.json();
         const select = form.elements.cliente;
-        select.replaceChildren(new Option('Seleccionar cliente', ''));
+        select.replaceChildren(new Option('Global diario — Todos los clientes', 'global'));
         for (const client of data.clientes) {
             select.add(new Option(`${client.codigo} · ${client.nombre}`, client.id));
         }
-        if (data.clientes.length === 1) select.value = data.clientes[0].id;
-        form.elements.desde.value = data.hoy;
-        fields.disabled = data.clientes.length === 0;
-        status.textContent = data.clientes.length > 0 ? '' : 'No hay clientes con recepciones cerradas en la temporada activa.';
+        select.value = 'global';
+        defaultDates = { global: data.hoy_global ?? data.hoy, individual: data.hoy };
+        form.elements.desde.value = defaultDates.global;
+        fields.disabled = !data.temporada;
+        status.textContent = data.temporada ? '' : 'No hay una temporada activa.';
     } catch (error) {
         status.textContent = '';
         showError(error.message);

@@ -70,6 +70,7 @@ use App\Http\Controllers\Api\ImportacionCatalogoMaterialController;
 use App\Http\Controllers\Api\ImportacionProductosRecepcionMaterialController;
 use App\Http\Controllers\Api\ImpresionEtiquetaMaterialController;
 use App\Http\Controllers\Api\InformeRecepcionesCsgController;
+use App\Http\Controllers\Api\InformeRecepcionesGlobalController;
 use App\Http\Controllers\Api\IngresoPorteriaController;
 use App\Http\Controllers\Api\InspeccionEnvasesController;
 use App\Http\Controllers\Api\InspeccionSagController;
@@ -525,6 +526,8 @@ Route::middleware('auth:sanctum')->group(function () {
         [DefectoRecepcionMpController::class, 'evidencia']);
     Route::middleware('can:consultar-materia-prima')->prefix('materia-prima')->group(function () {
         Route::get('/recepciones-csg/opciones', [InformeRecepcionesCsgController::class, 'opciones']);
+        Route::get('/recepciones-csg/global', [InformeRecepcionesGlobalController::class, 'index']);
+        Route::get('/recepciones-csg/global/pdf', [InformeRecepcionesGlobalController::class, 'pdf']);
         Route::get('/recepciones-csg/{cliente}', [InformeRecepcionesCsgController::class, 'index'])->whereUuid('cliente');
         Route::get('/recepciones-csg/{cliente}/pdf', [InformeRecepcionesCsgController::class, 'pdf'])->whereUuid('cliente');
         Route::get('/movimientos', [MovimientoCamaraMpController::class, 'index']);

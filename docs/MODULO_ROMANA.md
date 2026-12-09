@@ -24,6 +24,40 @@ Una recepción de Romana no crea, habilita ni mueve:
 
 El correlativo `REC-*` identifica exclusivamente el expediente contractual de recepción. No es un folio ni un número de lote.
 
+## Informe global diario de recepción de fruta
+
+En **Materia Prima → Recepción por CSG**, el selector **Alcance / cliente** ofrece
+**Global diario — Todos los clientes** además de los informes individuales por CSG.
+El global abre con la jornada vigente del gráfico de Gerencia; se puede elegir otro
+día o completar «Hasta» para consultar un rango. Consulta y PDF requieren el permiso
+`consultar-materia-prima` y trabajan con la temporada activa.
+
+- Comparte con Gerencia la consulta de recepciones **cerradas**, no eliminadas, de
+  la temporada. Excluye `solo_envases` y atribuye los kilos al **ingreso** del camión,
+  aunque el destare o el cierre se registren al día siguiente.
+- Usa `CalendarioOperativo` y la zona de planta: con una jornada de 07:00 a 07:00,
+  las recepciones de madrugada pertenecen a la jornada anterior. El informe muestra
+  los límites exactos del período; el límite final es exclusivo.
+- Los kilos son `peso_neto` de Romana, incluidos los pendientes de CSG/Validación MP.
+  El resumen contiene **todos** los clientes, incluso si están inactivos o si el
+  gráfico los agrupa como «Otros clientes». Una recepción con varias guías se cuenta
+  una sola vez y muestra sus guías juntas; no se multiplica por guías ni por lotes.
+- El resumen por cliente indica kilos netos, recepciones y participación. La suma
+  usa gramos enteros y conserva hasta tres decimales; el gráfico gerencial redondea
+  los kilos que muestra. Por eso sumar sus etiquetas enteras puede diferir del total.
+- **Descargar PDF** genera `recepciones-global-AAAA-MM-DD.pdf`, con logo, planta,
+  temporada, jornada, hora de generación y zona horaria. El resumen comienza en la
+  primera hoja y el detalle de respaldo en otra. El PDF incluye todas las recepciones,
+  aunque la consulta en pantalla esté paginada de 50 en 50.
+- Cada descarga lee un corte consistente del resumen y el detalle. Si se cierran o
+  corrigen recepciones entre la consulta y la descarga, el PDF refleja los datos
+  vigentes a su hora de generación; el panel gerencial puede conservar su caché breve.
+
+API: `GET /api/materia-prima/recepciones-csg/global` y `.../global/pdf`, con `desde`
+y `hasta` opcional; la consulta admite `page`. Sin recepciones, muestra y descarga
+un informe vacío explícito. Sin temporada activa responde 404. Las rutas y el
+cómputo del informe individual por cliente/CSG conservan su comportamiento anterior.
+
 La trazabilidad de materia prima usa asociaciones explícitas entre recepción,
 Validación MP, segmentos y lotes, sin reutilizar identificadores ni convertir el
 cierre de Romana en una transición de Frigorífico. Aún falta vincular los
