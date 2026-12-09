@@ -38,6 +38,7 @@ use App\Models\ValidacionPallet;
 use App\Services\Jornadas\CalendarioOperativo;
 use App\Services\Materiales\ServicioConsultaVencimientosMaterial;
 use App\Services\Materiales\ServicioReposicionMaterial;
+use App\Services\Romana\ConsultaRecepcionesRomana;
 use App\Services\Verificaciones\ServicioIndicadoresVerificacionMateriales;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -1033,10 +1034,7 @@ class ServicioPanelGerencial
             ->select('estado')
             ->selectRaw('COUNT(*) as total')
             ->pluck('total', 'estado');
-        $cerradas = DB::table('recepciones_romana as r')
-            ->where('r.temporada_id', $temporadaId)
-            ->where('r.estado', EstadoRecepcionRomana::Cerrado->value)
-            ->whereNull('r.eliminada_at');
+        $cerradas = app(ConsultaRecepcionesRomana::class)->cerradas($temporadaId);
         $fruta = TipoRecepcionRomana::SoloEnvases->value;
 
         $temporada = (clone $cerradas)

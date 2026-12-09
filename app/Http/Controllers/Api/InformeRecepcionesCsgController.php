@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cliente;
+use App\Services\Jornadas\CalendarioOperativo;
 use App\Services\MateriaPrima\GeneradorInformeRecepcionesCsgPdf;
 use App\Services\MateriaPrima\InformeRecepcionesCsg;
 use App\Services\Temporadas\ServicioTemporadaActiva;
@@ -27,6 +28,7 @@ class InformeRecepcionesCsgController extends Controller
         return response()->json(['data' => [
             'temporada' => $temporada?->only(['codigo', 'nombre']),
             'hoy' => CarbonImmutable::now(config('app.operational_timezone'))->toDateString(),
+            'hoy_global' => app(CalendarioOperativo::class)->fecha(),
             'clientes' => $temporada ? $this->informe->clientes($temporada) : [],
         ]])->header('Cache-Control', 'no-store, private');
     }

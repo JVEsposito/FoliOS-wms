@@ -10,6 +10,18 @@ use Tests\TestCase;
 
 class EstructuraOficinaTest extends TestCase
 {
+    public function test_informes_de_recepcion_exporta_el_global_y_conserva_la_consulta_individual(): void
+    {
+        $html = $this->get('/oficina/materia-prima/recepciones-csg')->assertOk()
+            ->assertSee('Informes de recepción de fruta')->assertSee('Global diario de todos los clientes')
+            ->assertSee('id="receptionCsgDownload"', false)->assertSee('id="receptionCsgSummaryHead"', false)
+            ->assertSee('id="receptionCsgGenerated"', false)->getContent();
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/recepciones-csg.html'), $html);
+        }
+    }
+
     public function test_recepcion_embalada_exporta_la_captura_y_las_indicaciones_de_configuracion(): void
     {
         $html = $this->get('/oficina/recepcion-fruta-embalada')->assertOk()
