@@ -156,6 +156,20 @@ módulos administrativos. La oficina usa una sola apariencia operacional FoliOS;
 la actualización verificable de temporada y planta se integra en la cabecera y
 no compite con la navegación lateral.
 
+### Liberar todas las maniobras
+
+En el encabezado del puesto de mando, **Liberar todas las maniobras** suelta de una vez las maniobras de la temporada activa que ningún camarero tomó, con sus tareas, reservas de destino y discrepancias abiertas. Sirve cuando se acumulan salidas de túnel o de REPA de pallets que ya se dejaron en su lugar sin registrarlo: la depuración automática solo las suelta cuando FoliOS sabe que el pallet está ubicado.
+
+- **Quién:** solo quien administra cámaras (`administrar-camaras`, Administrador). El botón no aparece para los demás.
+- **Antes de confirmar:** el diálogo muestra cuántas maniobras se liberarán, agrupadas por tipo (salida de túnel, REPA, cargas, reordenamiento, SAG…), y cuántas se respetan. Exige un motivo de 10 a 500 caracteres.
+- **Se respetan:**
+  - las maniobras que un camarero tomó o tiene en curso, porque el pallet puede ir en la grúa;
+  - las que tienen un pallet en custodia temporal;
+  - las que alguien toma mientras se ejecuta la liberación. Esas no deshacen las demás y se informan como «cambio».
+- **Qué no cambia:** los pallets no se mueven en FoliOS. Las salidas de túnel y de REPA no se vuelven a crear (se generan una sola vez), así que esos pallets aparecen como «sin ubicación ni objetivo» hasta que se ubiquen. Una carga programada puede recibir maniobras nuevas en el siguiente ciclo, calculadas desde la situación real.
+- **Registro:** cada liberación queda en `liberaciones_masivas_maniobras` con el usuario, el motivo, las maniobras y tareas liberadas, y las respetadas. Cada tarea cancelada lleva el motivo «Liberación masiva de maniobras: …».
+- **API:** `GET /api/intervenciones-planificador/liberacion-masiva` devuelve el resumen. `POST` a la misma ruta, con `{operacion_id, motivo}`, libera. Es idempotente: un reintento con el mismo identificador no libera dos veces, y si la liberación quedó a medias, continúa con lo que falta.
+
 ## Actualización y fallos
 
 La primera consulta bloquea el espacio de trabajo. Después, el cliente respeta

@@ -117,6 +117,7 @@
                                 <div class="operation-now-panel__tools operation-now-planner__signals">
                                     <strong class="operation-now-planner__cycle" id="plannerCycleMeta">Consultando ciclo…</strong>
                                     <button class="operation-now-planner__compare" id="plannerComparisonOpen" type="button" disabled>Comparar ciclo</button>
+                                    <button class="operation-now-planner__compare operation-now-planner__release" id="plannerReleaseAllOpen" type="button" hidden>Liberar todas las maniobras</button>
                                     <span class="operation-now-planner__badge" id="plannerModeSignal" data-tone="neutral">Modo —</span>
                                     <span class="operation-now-planner__badge" id="plannerFreshnessSignal" data-tone="neutral">Vigencia —</span>
                                     <span class="operation-now-planner__badge" id="plannerHealthSignal" data-tone="neutral">Salud —</span>
@@ -367,6 +368,8 @@
 
             <div class="operation-now-loading is-hidden" id="operationLoading" aria-hidden="true"><span aria-hidden="true"></span><strong id="operationLoadingText">Consultando la operación…</strong></div>
             <div class="toast-region" id="operationToasts" aria-live="polite"></div>
+
+            <dialog class="operation-supervision" id="operationReleaseAllDialog" aria-labelledby="operationReleaseAllTitle"></dialog>
 
             <dialog class="operation-supervision" id="operationSupervisionDialog" aria-labelledby="operationSupervisionTitle">
                 <article class="operation-supervision__surface">

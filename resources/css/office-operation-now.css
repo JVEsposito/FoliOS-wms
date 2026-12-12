@@ -3455,3 +3455,18 @@
 .dispatch-calendar > :is(.dispatch-calendar__status, .dispatch-calendar__alerts, .dispatch-calendar__week, .dispatch-calendar__loose) { margin-inline: 16px; }
 .dispatch-calendar > .dispatch-calendar__week { margin-bottom: 16px; }
 .dispatch-calendar > .dispatch-calendar__loose { padding-bottom: 16px; }
+
+/* Liberar todas las maniobras (administración). */
+.operation-now-planner__release { border-color: var(--danger-border, #d9a39a); color: var(--danger-ink, #8f2d1f); }
+.operation-release { max-inline-size: min(560px, 100%); }
+.operation-release__body { display: grid; gap: 12px; }
+.operation-release__body form { display: grid; gap: 12px; }
+.operation-release__total { font-size: 1.15rem; }
+.operation-release__types { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.operation-release__note { color: var(--text-muted, #506570); font-size: .9rem; }
+.operation-release__field { display: grid; gap: 6px; font-weight: 650; }
+.operation-release__field textarea { inline-size: 100%; box-sizing: border-box; font: inherit; }
+.operation-release__error { color: var(--danger-ink, #8f2d1f); min-block-size: 1.2em; margin: 0; }
+.operation-release__error:empty { display: none; }
+.operation-release__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.operation-release__confirm { background: var(--danger-ink, #8f2d1f); color: #fff; border-color: transparent; }

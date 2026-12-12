@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'can:administrar-camaras'])->group(function (): void {
     Route::get('/intervenciones-planificador/pallets', [AdministracionPalletController::class, 'consultar']);
     Route::post('/intervenciones-planificador/pallets/{folio}', [AdministracionPalletController::class, 'intervenir']);
+    Route::get('/intervenciones-planificador/liberacion-masiva', [IntervencionPlanificadorController::class, 'resumenLiberacion']);
+    Route::post('/intervenciones-planificador/liberacion-masiva', [IntervencionPlanificadorController::class, 'liberarTodas']);
     Route::patch('/configuracion/camaras/{camara}/prioridad-operacional', [AdministracionPalletController::class, 'prioridad']);
 });
 

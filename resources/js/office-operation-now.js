@@ -1,6 +1,7 @@
 import { sagLotAlertsHtml } from './shared/sag-lot-alerts.js';
 import { officeCode, officePlate, palletCells } from './shared/folios-display.js';
 import { mountPalletAdministration } from './shared/admin-pallet-control.js';
+import { mountReleaseAll } from './office-operation-release-all.js';
 import { createAvailabilityTracker, operatorPresenceLabel } from './shared/operator-availability';
 import { createUuid } from './shared/uuid.js';
 import { createOperationalPoller } from './shared/operational-poller';
@@ -769,6 +770,7 @@ function renderPlanner(planner = {}) {
         : 'Todavía no existe un ciclo para comparar';
 
     elements.plannerTechnical.hidden = state.identity?.rol !== 'administrador';
+    releaseAll?.refresh();
     setText('plannerTechnicalMode', `${plannerModeLabel(mode)} (${mode})`);
     setText('plannerCompute', deployment.compute === 'tablet' ? 'Tablet' : humanize(deployment.compute));
     setText('plannerHorizon', deployment.horizon === 'rolling' ? 'Continuo' : humanize(deployment.horizon));
@@ -2299,3 +2301,9 @@ verificationResolutionDialog.querySelector('form').addEventListener('submit', as
 });
 
 mountPalletAdministration({ anchor: '#operationPlannerPanel .operation-now-panel__tools', onChanged: () => load({ silent: true }) });
+// Administración: soltar de una vez las maniobras que nadie tomó (docs/INTERFAZ_OPERACION_AHORA.md).
+var releaseAll = mountReleaseAll({
+    button: byId('plannerReleaseAllOpen'), dialog: byId('operationReleaseAllDialog'), api, escapeHtml, createUuid, toast,
+    allowed: () => capabilities().puede_administrar_camaras === true,
+    onDone: () => load({ silent: true }),
+});
