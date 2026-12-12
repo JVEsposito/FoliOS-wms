@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\PrioridadOperacional;
 use App\Http\Controllers\Controller;
+use App\Models\LiberacionMasivaManiobras;
 use App\Models\ManiobraOperacional;
 use App\Services\Planificador\ServicioIntervencionesPlanificador;
+use App\Services\Planificador\ServicioLiberacionMasivaManiobras;
 use App\Services\Temporadas\ServicioTemporadaActiva;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +15,24 @@ use Illuminate\Validation\Rule;
 
 class IntervencionPlanificadorController extends Controller
 {
+    /** Qué soltaría «Liberar todas las maniobras» y qué respetaría. */
+    public function resumenLiberacion(ServicioLiberacionMasivaManiobras $servicio): JsonResponse
+    {
+        return response()->json(['data' => $servicio->resumen()]);
+    }
+
+    /** Suelta las maniobras que ningún camarero tomó; las tomadas o en custodia se respetan. */
+    public function liberarTodas(Request $request, ServicioLiberacionMasivaManiobras $servicio): JsonResponse
+    {
+        $datos = $request->validate([
+            'operacion_id' => ['required', 'uuid'],
+            'motivo' => ['required', 'string', 'min:10', 'max:500', 'regex:/\S/u'],
+        ]);
+        [$registro, $creado] = $servicio->liberar($datos, $request->user());
+
+        return response()->json(['data' => $this->serializarLiberacion($registro)], $creado ? 201 : 200);
+    }
+
     public function pausar(
         Request $request,
         ManiobraOperacional $maniobraOperacional,
@@ -126,6 +146,16 @@ class IntervencionPlanificadorController extends Controller
             'version' => $maniobra->version,
             'pausada_at' => $maniobra->pausada_at?->toIso8601String(),
             'acciones_autorizadas' => $servicio->accionesAutorizadas($maniobra),
+        ];
+    }
+
+    private function serializarLiberacion(LiberacionMasivaManiobras $registro): array
+    {
+        return [
+            'id' => $registro->id, 'motivo' => $registro->motivo, 'liberadas' => $registro->liberadas,
+            'tareas_canceladas' => $registro->tareas_canceladas, 'respetadas' => $registro->respetadas ?? [],
+            'respetadas_total' => count($registro->respetadas ?? []), 'usuario' => $registro->usuario?->only(['id', 'name']),
+            'creada_at' => $registro->created_at?->toIso8601String(), 'terminada_at' => $registro->terminada_at?->toIso8601String(),
         ];
     }
 }
