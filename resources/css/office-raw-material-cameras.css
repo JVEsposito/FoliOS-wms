@@ -1,0 +1,36 @@
+/* Plano de estiba de cámaras MP. */
+.mp-plan { display: grid; gap: 16px; padding: 16px clamp(12px, 3vw, 28px) 32px; min-inline-size: 0; }
+.mp-plan__camera { display: grid; gap: 4px; font-weight: 650; }
+.mp-plan__notice:empty { display: none; }
+.mp-plan__panel { background: var(--surface, #fff); border: 1px solid var(--border, #d5dde1); border-radius: 12px; min-inline-size: 0; }
+.mp-plan__panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 16px; border-block-end: 1px solid var(--border, #d5dde1); }
+.mp-plan__panel-head h2 { margin: 0; font-size: 1.05rem; }
+.mp-plan__scroll { overflow-x: auto; padding: 12px 16px; }
+.mp-plan__grid { display: grid; gap: 10px; inline-size: max-content; }
+.mp-plan__band { display: flex; align-items: flex-end; gap: 6px; }
+.mp-plan__band-name { inline-size: 36px; font-weight: 700; align-self: center; }
+.mp-plan__front { font-size: .75rem; color: var(--text-muted, #506570); align-self: center; }
+.mp-plan__column { display: grid; gap: 4px; justify-items: center; inline-size: 64px; }
+.mp-plan__column[data-frente="true"] .mp-plan__stack { outline: 2px solid var(--text-strong, #1b2b33); outline-offset: 1px; }
+.mp-plan__stack { display: flex; flex-direction: column-reverse; justify-content: flex-start; inline-size: 100%; block-size: 120px;
+    background: repeating-linear-gradient(to top, transparent 0 calc(120px / var(--altura) - 1px), var(--border, #d5dde1) 0 calc(120px / var(--altura)));
+    border: 1px solid var(--border, #d5dde1); border-radius: 6px; overflow: hidden; }
+.mp-plan__piece { block-size: calc(120px * var(--bins) / var(--altura)); background: var(--color); color: #fff; font-size: .7rem; font-weight: 700;
+    display: grid; place-items: center; overflow: hidden; white-space: nowrap; border-block-start: 1px solid rgb(255 255 255 / 45%); }
+.mp-plan__column small { font-size: .72rem; color: var(--text-muted, #506570); }
+.mp-plan__lots { list-style: none; margin: 0; padding: 8px 16px 16px; display: grid; gap: 8px; }
+.mp-plan__lot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-inline-start: 6px solid var(--color);
+    background: var(--surface-muted, #f4f7f8); border-radius: 8px; }
+.mp-plan__lot > div { display: grid; flex: 1 1 160px; }
+.mp-plan__lot-state[data-estado="tapado"], .mp-plan__lot-state[data-estado="sin-ubicar"] { color: var(--warning-ink, #8a4b08); font-weight: 650; }
+.mp-plan__empty { color: var(--text-muted, #506570); }
+.mp-plan__dialog { border: 0; border-radius: 14px; padding: 0; inline-size: min(480px, calc(100vw - 24px)); margin: auto; }
+.mp-plan__form { display: grid; gap: 12px; padding: 18px; }
+.mp-plan__form header p { margin: 0; font-size: .75rem; letter-spacing: .06em; color: var(--text-muted, #506570); }
+.mp-plan__form header h2 { margin: 2px 0 0; font-size: 1.1rem; }
+.mp-plan__form label { display: grid; gap: 4px; font-weight: 650; }
+.mp-plan__proposal { margin: 0; padding-inline-start: 18px; }
+.mp-plan__warning { color: var(--warning-ink, #8a4b08); font-weight: 650; margin: 6px 0 0; }
+.mp-plan__error { color: var(--danger-ink, #8f2d1f); margin: 0; }
+.mp-plan__error:empty { display: none; }
+.mp-plan__form footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

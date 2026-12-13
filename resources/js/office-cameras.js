@@ -312,6 +312,20 @@ function allowedCreationContent() {
     return null;
 }
 
+// Plano MP: altura máxima en bins por columna, solo para cámaras de materia prima.
+function syncBinsHeightField() {
+    const rawMaterial = elements.createForm.elements.contenido.value === 'materia_prima';
+    const field = document.getElementById('cameraBinsHeightField');
+    if (!field) return;
+    field.hidden = !rawMaterial;
+    field.querySelector('input').required = rawMaterial;
+}
+
+function binsHeight(form) {
+    const value = Number(form.get('altura_maxima_bins'));
+    return form.get('contenido') === 'materia_prima' && value > 0 ? value : null;
+}
+
 function applyCreationContentScope() {
     const content = elements.createForm.elements.contenido;
     const forced = allowedCreationContent();
@@ -822,6 +836,8 @@ function resetForm() {
     elements.createForm.elements.niveles.value = 2;
     elements.createForm.elements.sentido_numeracion_bandas.value = LEFT_TO_RIGHT;
     elements.createForm.elements.contenido.value = allowedCreationContent() || 'productos';
+    elements.createForm.elements.altura_maxima_bins.value = '';
+    syncBinsHeightField();
     applyCreationContentScope();
     elements.eyebrow.textContent = 'NUEVO PLANO';
     elements.title.textContent = 'Crear cámara';
@@ -850,6 +866,8 @@ function editForm(camera) {
     elements.createForm.elements.bandas.value = camera.dimensiones.bandas;
     elements.createForm.elements.posiciones_por_banda.value = camera.dimensiones.posiciones_por_banda;
     elements.createForm.elements.niveles.value = camera.dimensiones.niveles;
+    elements.createForm.elements.altura_maxima_bins.value = camera.dimensiones.altura_maxima_bins ?? '';
+    syncBinsHeightField();
     elements.createForm.elements.sentido_numeracion_bandas.value = camera.sentido_numeracion_bandas || LEFT_TO_RIGHT;
     elements.eyebrow.textContent = 'ADMINISTRAR PLANO';
     elements.title.textContent = `Editar ${camera.codigo}`;
@@ -1014,6 +1032,9 @@ elements.loginForm.addEventListener('submit', async (event) => {
 elements.createForm.addEventListener('input', (event) => {
     if (['bandas', 'posiciones_por_banda', 'niveles', 'sentido_numeracion_bandas'].includes(event.target.name)) renderPreview();
 });
+elements.createForm.addEventListener('change', (event) => {
+    if (event.target.name === 'contenido') syncBinsHeightField();
+});
 
 elements.levelTabs.addEventListener('click', (event) => {
     const button = event.target.closest('[data-level]');
@@ -1090,6 +1111,7 @@ elements.createForm.addEventListener('submit', async (event) => {
         bandas: Number(form.get('bandas')),
         posiciones_por_banda: Number(form.get('posiciones_por_banda')),
         niveles: Number(form.get('niveles')),
+        altura_maxima_bins: binsHeight(form),
         sentido_numeracion_bandas: form.get('sentido_numeracion_bandas'),
         posiciones_fuera_servicio: [...state.disabled].map((key) => {
             const [banda, posicion, nivel] = key.split(':').map(Number);
@@ -1148,6 +1170,7 @@ elements.deactivate.addEventListener('click', async () => {
                     bandas: Number(form.get('bandas')),
                     posiciones_por_banda: Number(form.get('posiciones_por_banda')),
                     niveles: Number(form.get('niveles')),
+                    altura_maxima_bins: binsHeight(form),
                     sentido_numeracion_bandas: form.get('sentido_numeracion_bandas'),
                     estado: 'activa',
                     posiciones_fuera_servicio: [...state.disabled].map((key) => {

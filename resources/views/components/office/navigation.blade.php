@@ -18,6 +18,7 @@
             ['key' => 'ordenes-proceso', 'module' => 'materia-prima.ordenes-proceso', 'label' => 'Órdenes de Proceso', 'href' => '/oficina/materia-prima/ordenes-proceso', 'permissions' => ['puede_consultar_ordenes_proceso']],
             ['key' => 'fruta-proceso', 'module' => 'materia-prima.fruta-proceso', 'label' => 'Fruta a Proceso', 'href' => '/oficina/materia-prima/fruta-a-proceso', 'permissions' => ['puede_consultar_fruta_proceso']],
             ['key' => 'despacho-comercial', 'module' => 'materia-prima.despacho-comercial', 'label' => 'Despacho Comercial', 'href' => '/oficina/materia-prima/despacho-comercial', 'permissions' => ['puede_consultar_despacho_comercial']],
+            ['key' => 'camaras-mp', 'module' => '', 'label' => 'Plano de cámaras MP', 'href' => '/oficina/materia-prima/camaras', 'permissions' => ['puede_ver_plano_camaras_mp']],
             ['key' => 'existencias-mp', 'module' => 'materia-prima.digitacion', 'label' => 'Existencias MP', 'href' => '/oficina/materia-prima/existencias', 'permissions' => ['puede_consultar_materia_prima']],
             ['key' => 'envases', 'module' => 'materia-prima.cuenta-envases', 'label' => 'Cuenta Envases', 'href' => '/oficina/envases/cuenta-corriente', 'permissions' => ['puede_consultar_cuenta_envases']],
             ['key' => 'despacho-envases', 'module' => 'materia-prima.despacho-envases', 'label' => 'Despacho Envases', 'href' => '/oficina/envases/despachos', 'permissions' => ['puede_consultar_cuenta_envases', 'puede_gestionar_despacho_envases', 'puede_anular_despacho_envases']],

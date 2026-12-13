@@ -339,6 +339,29 @@ class EstructuraOficinaTest extends TestCase
         }
     }
 
+    public function test_configuracion_de_camaras_ofrece_la_altura_del_plano_mp(): void
+    {
+        $html = $this->get('/oficina/administracion/camaras')->assertOk()
+            ->assertSee('name="altura_maxima_bins"', false)
+            ->getContent();
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/camaras-configuracion.html'), $html);
+        }
+    }
+
+    public function test_plano_de_camaras_mp_se_abre_desde_materia_prima(): void
+    {
+        $html = $this->get('/oficina/materia-prima/camaras')->assertOk()
+            ->assertSee('id="mpPlanGrid"', false)
+            ->assertSee('data-office-key="camaras-mp"', false)
+            ->getContent();
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/camaras-mp.html'), $html);
+        }
+    }
+
     public function test_transferencias_entre_clientes_se_abre_desde_frigorifico(): void
     {
         $html = $this->get('/oficina/frigorifico/transferencias-clientes')->assertOk()

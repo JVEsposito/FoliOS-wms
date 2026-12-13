@@ -253,6 +253,7 @@
                             <label class="field"><span>Bandas *</span><input name="bandas" type="number" min="1" max="40" value="3" required></label>
                             <label class="field"><span>Posiciones por banda *</span><input name="posiciones_por_banda" type="number" min="1" max="40" value="4" required></label>
                             <label class="field"><span>Niveles *</span><input name="niveles" type="number" min="1" max="10" value="2" required></label>
+                            <label class="field" id="cameraBinsHeightField" hidden><span>Altura máxima en bins (plano MP) *</span><input name="altura_maxima_bins" type="number" min="1" max="30" placeholder="Ej.: 8"></label>
                             <label class="field"><span>Numeración de bandas *</span><select name="sentido_numeracion_bandas" required><option value="izquierda_a_derecha">Izquierda → derecha (B01 a la izquierda)</option><option value="derecha_a_izquierda">Derecha → izquierda (B01 a la derecha)</option></select></label>
                         </div>
 
