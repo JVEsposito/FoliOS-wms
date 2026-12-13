@@ -163,6 +163,8 @@ class ServicioFrutaProceso
                 }
 
                 $saldoPosterior = $disponibles - $cantidad;
+                // El plano de estiba sigue a los bins que salen; nunca bloquea la entrega.
+                app(ServicioPlanoCamaraMp::class)->descontar($lote, $cantidad, $usuario, 'Entrega a proceso');
                 $token = $usuario->currentAccessToken();
                 $entrega = EntregaFrutaProceso::create([
                     'operacion_id' => $datos['operacion_id'],

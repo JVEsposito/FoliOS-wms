@@ -20,6 +20,7 @@ use App\Models\SegmentoValidacionMp;
 use App\Models\TrazabilidadFolioOrigen;
 use App\Models\User;
 use App\Services\Envases\ServicioGuiaDespachoEnvases;
+use App\Services\MateriaPrima\ServicioPlanoCamaraMp;
 use App\Services\Temporadas\ServicioTemporadaActiva;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -261,6 +262,7 @@ class ServicioAnulacionRecepcionRomana
         }
         foreach ($lotes as $lote) {
             $anterior = $lote->estado;
+            app(ServicioPlanoCamaraMp::class)->retirar($lote, $actor, 'Recepción eliminada');
             $lote->update(['estado' => EstadoLoteMateriaPrima::Anulado, 'clave_numero_vigente' => null,
                 'version' => $lote->version + 1, 'actualizado_por_user_id' => $actor->id,
                 'anulado_por_user_id' => $actor->id, 'anulado_at' => now(), 'motivo_anulacion' => $motivo]);

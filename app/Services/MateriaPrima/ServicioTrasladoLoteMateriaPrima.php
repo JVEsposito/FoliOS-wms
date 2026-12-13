@@ -62,6 +62,8 @@ class ServicioTrasladoLoteMateriaPrima
                     throw ValidationException::withMessages(['camara_destino_id' => 'Selecciona otra cámara activa exclusiva de materia prima.']);
                 }
                 $fecha = now();
+                // Llega a la otra cámara sin ubicar: su espacio en el plano de origen queda libre.
+                app(ServicioPlanoCamaraMp::class)->retirar($actual, $usuario, "Traslado a {$destino->codigo}");
                 // La asignación conserva su identidad; cada viaje anterior conserva su propia cámara.
                 $asignacion->update(['camara_id' => $destino->id, 'asignado_por_user_id' => $usuario->id,
                     'asignado_at' => $fecha, 'observacion' => trim($datos['motivo'])]);

@@ -6,9 +6,12 @@ use App\Enums\ContenidoCamara;
 use App\Enums\RolUsuario;
 use App\Models\Camara;
 use App\Models\Cliente;
+use App\Models\EntregaFrutaProceso;
 use App\Models\EventoLoteMateriaPrima;
+use App\Models\LoteMateriaPrima;
 use App\Models\OcupacionColumnaMp;
 use App\Models\Posicion;
+use App\Models\RecepcionRomana;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -184,6 +187,54 @@ class PlanoCamaraMpTest extends TestCase
             'contenido' => ContenidoCamara::MateriaPrima, 'cantidad_bandas' => 1, 'posiciones_por_banda' => 1, 'cantidad_niveles' => 1]);
         $this->getJson("/api/materia-prima/camaras/{$sinAltura->id}/plano")->assertOk()
             ->assertJsonPath('data.configurado', false)->assertJsonPath('data.bandas', []);
+    }
+
+    public function test_entrega_a_proceso_descuenta_desde_el_frente_y_anularla_deja_los_bins_sin_ubicar(): void
+    {
+        $a = $this->lote('A', 20, $this->clienteX);
+        $this->ubicar($a, [[1, 1, 8], [1, 2, 8], [1, 3, 4]])->assertOk();
+        $admin = User::factory()->create(['rol' => RolUsuario::Administrador, 'activo' => true]);
+
+        $entrega = $this->actingAs($admin, 'sanctum')->postJson("/api/materia-prima/fruta-proceso/lotes/{$a['id']}/entregas", [
+            'operacion_id' => (string) Str::uuid(), 'camara_origen_id' => $this->camara->id, 'cantidad_envases' => 6,
+            'linea_proceso' => 'Línea 1', 'turno' => 'A', 'numero_orden' => 'OP-1',
+        ])->assertOk();
+        $plano = $this->getJson("/api/materia-prima/camaras/{$this->camara->id}/plano")->assertOk()->json('data');
+        $this->assertSame([8, 6, 0, 0], array_column(collect($plano['bandas'])->firstWhere('numero', 1)['columnas'], 'ocupados'));
+        $this->assertSame(['saldo' => 14, 'ubicados' => 14, 'sin_ubicar' => 0],
+            array_intersect_key(collect($plano['lotes'])->firstWhere('numero_lote', 'L-A'), array_flip(['saldo', 'ubicados', 'sin_ubicar'])));
+        $this->assertSame(1, EventoLoteMateriaPrima::where('lote_materia_prima_id', $a['id'])->where('tipo', 'retirado_del_plano')->count());
+
+        $entregaId = EntregaFrutaProceso::where('lote_materia_prima_id', $a['id'])->value('id');
+        $this->postJson("/api/materia-prima/fruta-proceso/entregas/{$entregaId}/anular", [
+            'operacion_id' => (string) Str::uuid(), 'motivo' => 'Viaje registrado por error',
+        ])->assertOk();
+        $lote = collect($this->getJson("/api/materia-prima/camaras/{$this->camara->id}/plano")->json('data.lotes'))->firstWhere('numero_lote', 'L-A');
+        $this->assertSame(['saldo' => 20, 'ubicados' => 14, 'sin_ubicar' => 6], array_intersect_key($lote, array_flip(['saldo', 'ubicados', 'sin_ubicar'])));
+    }
+
+    public function test_traslado_de_camara_y_eliminacion_de_la_recepcion_sacan_al_lote_del_plano(): void
+    {
+        $a = $this->lote('A', 20, $this->clienteX);
+        $b = $this->lote('B', 8, $this->clienteX);
+        $this->ubicar($a, [[1, 1, 8], [1, 2, 8], [1, 3, 4]])->assertOk();
+        $this->ubicar($b, [[2, 1, 8]])->assertOk();
+        $otra = Camara::create(['codigo' => 'MP-OTRA', 'nombre' => 'Otra cámara MP', 'tipo' => 'almacenaje',
+            'contenido' => ContenidoCamara::MateriaPrima, 'cantidad_bandas' => 1, 'posiciones_por_banda' => 1, 'cantidad_niveles' => 1]);
+        $admin = User::factory()->create(['rol' => RolUsuario::Administrador, 'activo' => true]);
+
+        $version = LoteMateriaPrima::findOrFail($a['id'])->version;
+        $this->actingAs($admin, 'sanctum')->postJson("/api/materia-prima/lotes/{$a['id']}/trasladar-camara", [
+            'operacion_id' => (string) Str::uuid(), 'version_conocida' => $version, 'camara_origen_id' => $this->camara->id,
+            'camara_destino_id' => $otra->id, 'cantidad_envases' => 20, 'motivo' => 'Acercar a la salida de Packing',
+        ])->assertOk();
+        $this->assertSame(0, OcupacionColumnaMp::where('lote_materia_prima_id', $a['id'])->count());
+
+        $recepcion = RecepcionRomana::findOrFail(LoteMateriaPrima::findOrFail($b['id'])->recepcion_romana_id);
+        $this->deleteJson("/api/romana/recepciones/{$recepcion->id}", ['operacion_id' => (string) Str::uuid(),
+            'version_conocida' => $recepcion->version, 'motivo' => 'Camión registrado por error de digitación'])->assertOk();
+        $this->assertSame(0, OcupacionColumnaMp::count());
+        $this->assertSame(2, EventoLoteMateriaPrima::where('tipo', 'retirado_del_plano')->count());
     }
 
     private function lote(string $sufijo, int $bins, Cliente $cliente): array
