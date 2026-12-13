@@ -13,6 +13,7 @@ use App\Models\OcupacionColumnaMp;
 use App\Models\Posicion;
 use App\Models\RecepcionRomana;
 use App\Models\User;
+use App\Services\Autorizacion\CatalogoModulosAcceso;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\Concerns\PreparaInspeccionesEnvases;
@@ -253,6 +254,17 @@ class PlanoCamaraMpTest extends TestCase
             ->assertJsonPath('data.columnas.0.posicion_id', $this->columna(1, 3));
         $this->getJson("/api/materia-prima/lotes/{$b['id']}/sugerencia-ubicacion?banda=2")->assertOk()
             ->assertJsonPath('data.columnas', [['posicion_id' => $this->columna(2, 1), 'banda' => 2, 'posicion' => 1, 'bins' => 4]]);
+    }
+
+    public function test_la_tablet_ofrece_camaras_mp_al_camarero_y_al_digitador(): void
+    {
+        $catalogo = app(CatalogoModulosAcceso::class);
+        $digitador = User::factory()->create(['rol' => RolUsuario::DigitadorMateriaPrima, 'activo' => true]);
+        $validador = User::factory()->create(['rol' => RolUsuario::Validador, 'activo' => true]);
+
+        $this->assertContains('camaras_mp', $catalogo->modulosTabletUsuario($this->camarero));
+        $this->assertContains('camaras_mp', $catalogo->modulosTabletUsuario($digitador));
+        $this->assertNotContains('camaras_mp', $catalogo->modulosTabletUsuario($validador));
     }
 
     private function lote(string $sufijo, int $bins, Cliente $cliente): array

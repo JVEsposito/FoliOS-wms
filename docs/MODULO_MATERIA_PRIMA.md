@@ -176,6 +176,12 @@ En las cámaras MP los lotes se estiban en **columnas verticales de bins**. El p
 
   Quien puede ubicar usa **Ubicar** o **Reubicar**: ve la sugerencia, puede elegir otra banda y confirma. Si tapa lotes de otro cliente, debe confirmar con **Confirmar y tapar**.
 
+- **Tablet:** el módulo **Cámaras MP** (`camaras_mp`) aparece a quien tiene Digitación MP o Cámaras de frigorífico. Tiene el mismo flujo que la Oficina:
+  - elegir la cámara, ver el plano (frente a la derecha) y la lista de lotes ordenada por trabajo pendiente: primero los sin ubicar, luego los tapados y al final los visibles;
+  - **Ubicar** o **Reubicar** con la sugerencia o una banda elegida, y **Confirmar y tapar** con el mismo `operacion_id` cuando corresponde.
+
+  Sin `puede_ubicar_lotes_camara_mp` la pantalla es solo de consulta. No está en la variante PDA.
+
 ```text
 GET  /api/materia-prima/camaras                  (cámaras MP con su plano y lotes sin ubicar)
 GET  /api/materia-prima/camaras/{camara}/plano
