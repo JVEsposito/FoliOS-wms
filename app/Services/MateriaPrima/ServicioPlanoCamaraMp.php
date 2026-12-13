@@ -71,8 +71,25 @@ class ServicioPlanoCamaraMp
         ];
     }
 
-    /** Columnas propuestas para los bins sin ubicar del lote y los lotes que taparían. */
-    public function sugerir(LoteMateriaPrima $lote): array
+    /** Cámaras MP activas con el estado de su plano, para elegir dónde trabajar. */
+    public function camaras(): array
+    {
+        return Camara::query()->where('contenido', ContenidoCamara::MateriaPrima->value)->where('estado', EstadoCamara::Activa->value)
+            ->orderBy('codigo')->get()->map(function (Camara $camara): array {
+                $ubicados = OcupacionColumnaMp::query()->where('camara_id', $camara->id)
+                    ->selectRaw('lote_materia_prima_id, sum(bins) as bins')->groupBy('lote_materia_prima_id')->pluck('bins', 'lote_materia_prima_id');
+                $sinUbicar = $this->lotesDeCamara($camara)->filter(fn (LoteMateriaPrima $lote) => $this->saldo($lote) > (int) ($ubicados[$lote->id] ?? 0));
+
+                return ['id' => $camara->id, 'codigo' => $camara->codigo, 'nombre' => $camara->nombre,
+                    'altura_maxima_bins' => $camara->altura_maxima_bins, 'bandas' => $camara->cantidad_bandas,
+                    'posiciones_por_banda' => $camara->posiciones_por_banda,
+                    'configurado' => (bool) $camara->altura_maxima_bins && $camara->posiciones()->where('nivel', 1)->exists(),
+                    'lotes_sin_ubicar' => $sinUbicar->count()];
+            })->values()->all();
+    }
+
+    /** Columnas propuestas para los bins sin ubicar del lote y los lotes que taparían; `$banda` se usa primero si se elige. */
+    public function sugerir(LoteMateriaPrima $lote, ?int $banda = null): array
     {
         [$lote, $camara] = $this->contexto($lote);
         $estado = $this->estado($camara);
@@ -80,8 +97,10 @@ class ServicioPlanoCamaraMp
         $altura = (int) $camara->altura_maxima_bins;
         $propuesta = [];
         $restantes = $pendientes;
-        foreach ($this->bandasPorPreferencia($estado, $lote, $altura) as $banda) {
-            foreach ($banda['espacios'] as [$columna, $libres]) {
+        $bandas = collect($this->bandasPorPreferencia($estado, $lote, $altura))
+            ->sortBy(fn (array $b) => $b['numero'] === $banda ? 0 : 1, SORT_REGULAR, false)->values();
+        foreach ($bandas as $opcion) {
+            foreach ($opcion['espacios'] as [$columna, $libres]) {
                 if ($restantes === 0) {
                     break 2;
                 }
