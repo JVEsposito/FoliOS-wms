@@ -566,6 +566,9 @@ class AppServiceProvider extends ServiceProvider
         );
         Gate::define('corregir-numero-lote-mp', fn (User $usuario): bool => $usuario->activo
             && $usuario->rol === RolUsuario::Administrador && $alcance->puedeConsultarMateriaPrima($usuario));
+        Gate::define('ubicar-lotes-camara-mp', fn (User $usuario): bool => $alcance->puedeUbicarLotesCamaraMp($usuario));
+        Gate::define('consultar-plano-camaras-mp', fn (User $usuario): bool => $alcance->puedeUbicarLotesCamaraMp($usuario)
+            || $alcance->puedeConsultarMateriaPrima($usuario));
         Gate::define(
             'supervisar-lotes-materia-prima',
             fn (User $usuario): bool => $alcance->puedeSupervisarLotesMateriaPrima($usuario),

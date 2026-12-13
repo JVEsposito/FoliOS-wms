@@ -146,6 +146,7 @@ class IdentidadOficina
             'puede_corregir_recepciones_romana' => $capacidades['puede_corregir_recepciones_romana'],
             'puede_consultar_materia_prima' => $capacidades['puede_consultar_materia_prima'],
             'puede_gestionar_lotes_materia_prima' => $capacidades['puede_gestionar_lotes_materia_prima'],
+            'puede_ubicar_lotes_camara_mp' => $capacidades['puede_ubicar_lotes_camara_mp'],
             'puede_supervisar_lotes_materia_prima' => $capacidades['puede_supervisar_lotes_materia_prima'],
             'puede_consultar_hidrocooler_materia_prima' => $capacidades['puede_consultar_hidrocooler_materia_prima'],
             'puede_operar_hidrocooler_materia_prima' => $capacidades['puede_operar_hidrocooler_materia_prima'],

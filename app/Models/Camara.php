@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'cantidad_bandas',
     'posiciones_por_banda',
     'cantidad_niveles',
+    'altura_maxima_bins',
     'sentido_numeracion_bandas',
     'creado_por_user_id',
     'actualizado_por_user_id',
@@ -139,6 +140,7 @@ class Camara extends Model
             'cantidad_bandas' => 'integer',
             'posiciones_por_banda' => 'integer',
             'cantidad_niveles' => 'integer',
+            'altura_maxima_bins' => 'integer',
             'sentido_numeracion_bandas' => SentidoNumeracionBandas::class,
         ];
     }
