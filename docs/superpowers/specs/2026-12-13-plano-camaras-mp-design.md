@@ -66,12 +66,12 @@ En las cámaras MP los lotes se estiban en columnas verticales de bins. Las band
   Si no cabe en una banda, continúa en la contigua. Devuelve las columnas, con los bins de cada una, y los lotes que se taparían.
 - **Ubicar** (`POST /api/materia-prima/lotes/{lote}/ubicar`), con `{operacion_id, columnas: [{posicion_id, bins}], confirmar_tapado}`:
   - valida cámara, posición activa, alcance, altura y mismo cliente, y que los bins no superen los sin ubicar;
-  - bloquea la cámara y luego el lote;
+  - bloquea el lote y luego la cámara, el mismo orden que la asignación y el traslado;
   - es idempotente por `operacion_id` y el hash del payload.
 - **Reubicar** (`POST …/reubicar`, mismo cuerpo): suelta las columnas actuales del lote y lo ubica en las nuevas, en una sola transacción. Sirve para corregir o mover dentro de la cámara.
 - **Plano** (`GET /api/materia-prima/camaras/{camara}/plano`): bandas con sus columnas (capacidad, pila con lote, cliente y bins, columna del frente), los lotes de la cámara (bins ubicados y sin ubicar, visible o tapado y por quién) y la altura.
 - **Integraciones automáticas:**
-  - una entrega a proceso descuenta del plano, desde la columna del lote más cercana al frente y de arriba hacia abajo;
+  - una entrega a proceso descuenta del plano, desde la columna del lote más cercana al frente y de arriba hacia abajo, hasta los bins que el lote tiene ubicados;
   - anular una entrega devuelve esos bins como «sin ubicar»;
   - un traslado de cámara o la anulación del lote lo sacan del plano.
 
@@ -95,7 +95,7 @@ Están preparados para no chocar entre sí:
 ## Lo que decidí yo (revisar)
 
 - **Retornos de Packing:** los sublotes de retorno se suman en un PR posterior, una vez probada la mecánica con lotes.
-- **Concurrencia:** el orden de bloqueo es cámara → lote para ubicar. La entrega no bloquea la cámara: solo reduce filas del propio lote, así que no puede romper la capacidad ni formar un ciclo.
+- **Concurrencia:** el orden de bloqueo es lote → cámara, igual que `asignarCamara` y el traslado. La entrega no bloquea la cámara: solo reduce filas del propio lote, así que no puede romper la capacidad ni formar un ciclo.
 - **Reubicar:** al corregir, se reubica el lote completo. No hay mover columnas sueltas entre lotes.
 - **Sin borrar físicamente** la ocupación vigente: igual que en Frío, el historial vive en los eventos.
 
