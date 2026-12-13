@@ -143,7 +143,39 @@ La asignación del lote:
 - acepta la **hora real de ingreso a cámara** cuando la digitación se hace después (`ingresado_at`, hora de planta). No puede ser futura ni anterior a la llegada del camión. Fuera de administración, admite hasta `MP_DIAS_FECHA_REAL` días hacia atrás (3 por defecto). El registro de movimientos usa esa hora e indica cuándo se digitó. Si la recepción también se digitó tarde, conviene corregir primero su fecha real en Romana;
 - se realiza a nivel de cámara;
 - no crea folio;
-- no ocupa una posición del plano frigorífico.
+- no ocupa una posición del plano frigorífico de pallets. La posición dentro de la cámara se registra en el **plano de estiba MP** (abajo), que no obliga a nada para asignar, entregar ni trasladar.
+
+## Plano de estiba de cámaras MP
+
+En las cámaras MP los lotes se estiban en **columnas verticales de bins**. El plano mantiene al día dónde está cada lote y avisa antes de tapar uno, porque las bandas no tienen pasillos entre ellas: un lote solo se ve si está al frente de su banda.
+
+- **Configuración:** la cámara MP usa sus bandas y posiciones (nivel 1) como columnas, más una **altura máxima en bins** (`altura_maxima_bins`, en Administración de cámaras). Sin altura o sin posiciones, la cámara no tiene plano. La altura no puede quedar bajo la pila ocupada más alta, y no se pueden retirar bandas o posiciones con bins.
+- **Columnas por lote:** un lote ocupa tantas columnas como resulte de dividir sus bins por la altura. Por ejemplo, 64 bins con altura 8 son 8 columnas. Si la banda no alcanza, sigue en otra.
+- **Reglas físicas:**
+  - El frente de la banda es la posición de número más alto, como en Frío, y las bandas se cargan desde el fondo hacia el frente.
+  - No se puede dejar un lote detrás de una columna ocupada.
+  - Sobre una columna con espacio solo se apilan lotes **del mismo cliente**, sin superar la altura.
+- **Visible o tapado:** un lote es visible si tiene bins en la columna ocupada más al frente de alguna de sus bandas. Si no, el plano indica qué lotes lo tapan.
+- **Sugerencia:** propone columnas para los bins sin ubicar en este orden: primero bandas cuyo frente es del mismo cliente, después bandas vacías y por último las demás. Informa qué lotes quedarían tapados.
+- **Aviso de tapado:** tapar lotes de **otro cliente** exige confirmar (409 hasta enviar `confirmar_tapado`). Tapar lotes del mismo cliente solo se informa.
+- **Quién ubica:**
+  - Administrador, Supervisor de frío y Digitador MP con `materia-prima.digitacion`;
+  - Camarero de frío con `frigorifico.camaras` (gate `ubicar-lotes-camara-mp`).
+
+  Ver el plano exige además consultar materia prima, o poder ubicar.
+- **Al día solo, sin bloquear:**
+  - una entrega a proceso descuenta los bins del plano, desde la columna del lote más cercana al frente y de arriba hacia abajo;
+  - anular la entrega deja esos bins como «sin ubicar»;
+  - un traslado de cámara y la eliminación administrativa de la recepción sacan al lote del plano.
+- **Lotes sin ubicar:** los que ya estaban en la cámara, o con bins devueltos, aparecen con sus bins sin ubicar para irlos ubicando.
+- **Historial:** la ocupación vigente vive en `ocupaciones_columna_mp`. Los cambios quedan como eventos del lote: `ubicado_en_plano`, `reubicado_en_plano` y `retirado_del_plano`, con las columnas y los bins.
+
+```text
+GET  /api/materia-prima/camaras/{camara}/plano
+GET  /api/materia-prima/lotes/{lote}/sugerencia-ubicacion
+POST /api/materia-prima/lotes/{lote}/ubicar      {operacion_id, columnas: [{posicion_id, bins}], confirmar_tapado}
+POST /api/materia-prima/lotes/{lote}/reubicar    (mismo cuerpo; reemplaza la ubicación completa del lote)
+```
 
 ## Registro de movimientos y traslados de cámara
 
