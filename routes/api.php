@@ -88,6 +88,7 @@ use App\Http\Controllers\Api\PendientesValidacionOrigenController;
 use App\Http\Controllers\Api\PerfilAccesoController;
 use App\Http\Controllers\Api\PerfilImpresionEtiquetaController;
 use App\Http\Controllers\Api\PinOperacionalController;
+use App\Http\Controllers\Api\PlanoCamaraMpController;
 use App\Http\Controllers\Api\PlanOperacionalController;
 use App\Http\Controllers\Api\PlanoPlantaController;
 use App\Http\Controllers\Api\PortalClienteController;
@@ -541,6 +542,14 @@ Route::middleware('auth:sanctum')->group(function () {
     });
     Route::put('/materia-prima/lotes/{loteMateriaPrima}/corregir-numero', [MateriaPrimaController::class, 'corregirNumero'])
         ->middleware('can:corregir-numero-lote-mp');
+    // Plano de estiba de cámaras MP (docs/MODULO_MATERIA_PRIMA.md).
+    Route::get('/materia-prima/camaras/{camara}/plano', [PlanoCamaraMpController::class, 'plano'])
+        ->middleware('can:consultar-plano-camaras-mp');
+    Route::middleware('can:ubicar-lotes-camara-mp')->prefix('materia-prima/lotes/{loteMateriaPrima}')->group(function () {
+        Route::get('/sugerencia-ubicacion', [PlanoCamaraMpController::class, 'sugerencia']);
+        Route::post('/ubicar', [PlanoCamaraMpController::class, 'ubicar']);
+        Route::post('/reubicar', [PlanoCamaraMpController::class, 'reubicar']);
+    });
     Route::middleware('can:gestionar-lotes-materia-prima')->prefix('materia-prima')->group(function () {
         Route::post('/lotes/{loteMateriaPrima}/trasladar-camara', [MovimientoCamaraMpController::class, 'trasladar']);
         Route::post('/lotes', [MateriaPrimaController::class, 'store']);

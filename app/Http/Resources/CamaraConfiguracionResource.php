@@ -33,6 +33,7 @@ class CamaraConfiguracionResource extends JsonResource
                 'bandas' => $this->cantidad_bandas,
                 'posiciones_por_banda' => $this->posiciones_por_banda,
                 'niveles' => $this->cantidad_niveles,
+                'altura_maxima_bins' => $this->altura_maxima_bins,
             ],
             'capacidad' => [
                 'total' => $total,

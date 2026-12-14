@@ -9,6 +9,7 @@ use App\Enums\SentidoNumeracionBandas;
 use App\Exceptions\OperacionNoAutorizada;
 use App\Models\BandaOperacional;
 use App\Models\Camara;
+use App\Models\OcupacionColumnaMp;
 use App\Models\Posicion;
 use App\Models\ReservaPosicionInspeccionSag;
 use App\Models\User;
@@ -57,6 +58,7 @@ class ServicioConfiguracionCamara
                 'cantidad_bandas' => (int) $datos['bandas'],
                 'posiciones_por_banda' => (int) $datos['posiciones_por_banda'],
                 'cantidad_niveles' => (int) $datos['niveles'],
+                'altura_maxima_bins' => $this->alturaMaximaBins($datos),
                 'sentido_numeracion_bandas' => $datos['sentido_numeracion_bandas']
                     ?? SentidoNumeracionBandas::IzquierdaADerecha->value,
                 'creado_por_user_id' => $usuario->id,
@@ -147,6 +149,7 @@ class ServicioConfiguracionCamara
             if ($camaraBloqueada->contenido->value !== $datos['contenido']) {
                 $this->asegurarSinFolios($posiciones);
             }
+            $this->asegurarPlanoMp($camaraBloqueada, $datos, $estado);
 
             $this->sincronizarPosiciones($camaraBloqueada, $posiciones, $datos);
 
@@ -158,6 +161,7 @@ class ServicioConfiguracionCamara
                 'cantidad_bandas' => (int) $datos['bandas'],
                 'posiciones_por_banda' => (int) $datos['posiciones_por_banda'],
                 'cantidad_niveles' => (int) $datos['niveles'],
+                'altura_maxima_bins' => $this->alturaMaximaBins($datos),
                 'sentido_numeracion_bandas' => $datos['sentido_numeracion_bandas']
                     ?? $camaraBloqueada->sentido_numeracion_bandas->value,
                 'version_plano' => $camaraBloqueada->version_plano + 1,
@@ -331,6 +335,36 @@ class ServicioConfiguracionCamara
                     ]);
                 }
             }
+        }
+    }
+
+    /** La altura del plano MP solo existe en cámaras de materia prima. */
+    private function alturaMaximaBins(array $datos): ?int
+    {
+        return $datos['contenido'] === ContenidoCamara::MateriaPrima->value && filled($datos['altura_maxima_bins'] ?? null)
+            ? (int) $datos['altura_maxima_bins'] : null;
+    }
+
+    /** Un cambio de configuración no puede dejar bins del plano MP fuera de la cámara, sobre la altura o sin columna. */
+    private function asegurarPlanoMp(Camara $camara, array $datos, EstadoCamara $estado): void
+    {
+        $ocupaciones = OcupacionColumnaMp::query()->where('camara_id', $camara->id)->with('posicion:id,banda,posicion,etiqueta')
+            ->selectRaw('posicion_id, sum(bins) as bins')->groupBy('posicion_id')->get();
+        if ($ocupaciones->isEmpty()) {
+            return;
+        }
+        if ($estado === EstadoCamara::Inactiva || $datos['contenido'] !== ContenidoCamara::MateriaPrima->value) {
+            throw new DomainException('La cámara tiene lotes en su plano de estiba. Reubícalos o trasládalos antes.');
+        }
+        $altura = $this->alturaMaximaBins($datos);
+        $maxima = $ocupaciones->sortByDesc('bins')->first();
+        if ($altura === null || $altura < (int) $maxima->bins) {
+            throw new DomainException("La altura no puede quedar bajo {$maxima->bins} bins: {$maxima->posicion->etiqueta} ya tiene {$maxima->bins}.");
+        }
+        $fuera = $ocupaciones->first(fn ($ocupacion) => $ocupacion->posicion->banda > (int) $datos['bandas']
+            || $ocupacion->posicion->posicion > (int) $datos['posiciones_por_banda']);
+        if ($fuera) {
+            throw new DomainException("No se puede retirar {$fuera->posicion->etiqueta}: tiene bins de lotes MP.");
         }
     }
 }

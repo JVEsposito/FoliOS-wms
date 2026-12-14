@@ -1329,6 +1329,14 @@ class AlcanceOperacionalUsuario
         ], 'materia-prima.hidrocooler');
     }
 
+    /** Plano de cámaras MP: quien deja el lote lo registra (camarero de frío o digitador en tablet, supervisión en Oficina). */
+    public function puedeUbicarLotesCamaraMp(User $usuario): bool
+    {
+        return $this->rolActivoEnModulo($usuario, [RolUsuario::Administrador, RolUsuario::SupervisorFrio, RolUsuario::DigitadorMateriaPrima],
+            'materia-prima.digitacion')
+            || $this->rolActivoEnModulo($usuario, [RolUsuario::CamareroFrio], 'frigorifico.camaras');
+    }
+
     public function puedeOperarHidrocoolerMateriaPrima(User $usuario): bool
     {
         return $this->rolActivoEnModulo($usuario, [
@@ -1599,6 +1607,7 @@ class AlcanceOperacionalUsuario
             'puede_corregir_control_ambiental' => $this->puedeCorregirControlAmbiental($usuario),
             'puede_consultar_materia_prima' => $this->puedeConsultarMateriaPrima($usuario),
             'puede_gestionar_lotes_materia_prima' => $this->puedeGestionarLotesMateriaPrima($usuario),
+            'puede_ubicar_lotes_camara_mp' => $this->puedeUbicarLotesCamaraMp($usuario),
             'puede_supervisar_lotes_materia_prima' => $this->puedeSupervisarLotesMateriaPrima($usuario),
             'puede_consultar_hidrocooler_materia_prima' => $this->puedeConsultarHidrocoolerMateriaPrima($usuario),
             'puede_operar_hidrocooler_materia_prima' => $this->puedeOperarHidrocoolerMateriaPrima($usuario),

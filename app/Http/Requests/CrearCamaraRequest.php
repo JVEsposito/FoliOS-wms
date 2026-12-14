@@ -37,6 +37,8 @@ class CrearCamaraRequest extends FormRequest
             'bandas' => ['required', 'integer', 'min:1', 'max:40'],
             'posiciones_por_banda' => ['required', 'integer', 'min:1', 'max:40'],
             'niveles' => ['required', 'integer', 'min:1', 'max:10'],
+            // Plano MP: bins que admite cada columna. Solo aplica a cámaras de materia prima.
+            'altura_maxima_bins' => ['nullable', 'integer', 'min:1', 'max:30'],
             'sentido_numeracion_bandas' => [
                 'sometimes',
                 Rule::enum(SentidoNumeracionBandas::class),
