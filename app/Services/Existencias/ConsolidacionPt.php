@@ -14,7 +14,6 @@ use App\Models\ClienteValidacion;
 use App\Models\CustodiaTemporalManiobra;
 use App\Models\Folio;
 use App\Models\LecturaStockOrigen;
-use App\Models\PalletStockOrigen;
 use App\Models\PartidaNacionalPt;
 use App\Models\Temporada;
 use App\Models\User;

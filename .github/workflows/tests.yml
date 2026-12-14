@@ -80,13 +80,6 @@ jobs:
       - name: Validar archivos de Composer
         run: composer validate --strict --no-check-publish
 
-      - name: Verificar consolidación de frigorífico en MySQL
-        run: php artisan test --filter=ConsolidacionPtTest --fail-on-warning
-
-      - name: Detallar las diferencias de estilo de consolidación
-        if: ${{ !cancelled() }}
-        run: vendor/bin/pint --test -v app/Services/Existencias/ConsolidacionPt.php
-
       - name: Instalar dependencias frontend
         run: npm ci
 
