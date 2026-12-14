@@ -305,3 +305,49 @@
 .inventory-filters label { display: grid; gap: 4px; font-size: .78rem; font-weight: 700; }
 .inventory-filters select, .inventory-filters input { min-height: 38px; min-width: 200px; }
 .inventory-filters p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .74rem; }
+
+/* Cruce administrativo de producto terminado. */
+.pt-cross { min-width: 0; margin-top: 20px; padding: clamp(14px, 2vw, 24px); }
+.pt-cross [hidden], .pt-cross p:empty { display: none !important; }
+.pt-cross h2 { margin: 0 0 6px; font-size: 1.25rem; font-weight: 800; }
+.pt-cross p:not(.eyebrow), .pt-cross small { color: var(--text-secondary, var(--muted)); }
+.pt-cross p:not(.eyebrow) { margin: 6px 0; font-size: .86rem; }
+.pt-cross .pt-cross__bar, .pt-cross__actions, .pt-cross__links {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.pt-cross .pt-cross__bar { justify-content: space-between; }
+.pt-cross .pt-cross__links { margin-top: 12px; font-size: .85rem; }
+.pt-cross a { color: var(--info-text, var(--cyan)); text-decoration: underline; text-underline-offset: 3px; }
+.pt-cross button { min-height: 38px; padding: 8px 14px; font-size: .85rem; }
+.pt-cross button:disabled { cursor: not-allowed; opacity: .5; }
+.pt-cross .inventory-filters { margin-top: 10px; padding: 8px 0; }
+.pt-cross label { min-width: 0; max-width: 100%; font-size: .85rem; }
+.pt-cross :is(input:not([type="checkbox"]), select, textarea) {
+    min-width: 0; max-width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--raised); color: var(--text);
+}
+.pt-cross [data-scope] { width: min(100%, 680px); }
+.pt-cross input[type="checkbox"] { width: 18px; height: 18px; vertical-align: middle; }
+.pt-cross [data-log] { margin: 14px 0; padding-block: 12px; border-block: 1px solid var(--line); }
+.pt-cross [data-message]:not(:empty) { margin: 14px 0 6px; font-weight: 700; color: var(--text); }
+.pt-cross [data-count] { font-size: .85rem; }
+.pt-cross__stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr)); margin: 10px 0; }
+.pt-cross__stats div { padding: 12px; border-radius: 10px; font-size: .8rem; background: var(--surface-muted, var(--raised)); }
+.pt-cross__stats strong { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.pt-cross__scroll { max-height: 55vh; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.pt-cross table { width: 100%; border-collapse: collapse; text-align: left; font-size: .83rem; }
+.pt-cross :is(th, td) { padding: 10px; border-bottom: 1px solid var(--line); }
+.pt-cross th { position: sticky; top: 0; background: var(--raised); white-space: nowrap; text-align: left; }
+.pt-cross td { min-width: 105px; overflow-wrap: anywhere; vertical-align: middle; }
+.pt-cross td small { display: block; font-size: .77rem; }
+.pt-cross .qty { text-align: right; min-width: 70px; font-variant-numeric: tabular-nums; }
+.pt-cross tr:has(input:checked) { background: var(--success-bg, var(--raised)); }
+.pt-cross dialog {
+    position: fixed; inset: 0; width: min(680px, 96vw); max-height: 92dvh; overflow: auto; margin: auto;
+    color: var(--text); background: var(--panel); padding: 20px; border-radius: 16px; border: 1px solid var(--line);
+}
+.pt-cross dialog::backdrop { background: color-mix(in srgb, var(--deep) 76%, transparent); }
+.pt-cross dialog .pt-cross__scroll { max-height: 32vh; }
+.pt-cross dialog label, .pt-cross dialog textarea { display: block; width: 100%; margin-block: 10px; }
+.pt-cross dialog [data-error] { color: var(--danger-text, var(--red)); }
+.pt-cross dialog .pt-cross__actions { justify-content: flex-end; margin-top: 16px; }

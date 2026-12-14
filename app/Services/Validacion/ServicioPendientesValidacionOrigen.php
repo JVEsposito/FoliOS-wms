@@ -15,6 +15,7 @@ use App\Services\Integraciones\ServicioCatalogoStockOrigen;
 use App\Services\Integraciones\ServicioLecturaStockOrigen;
 use App\Services\Integraciones\ServicioOperacionesIntegracion;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -78,6 +79,9 @@ class ServicioPendientesValidacionOrigen
             ->keyBy(fn (ValidacionPallet $intento): string => mb_strtoupper($intento->numero_folio));
 
         $temporada = $this->catalogo->preparar();
+        $prioritarios = DB::table('consolidaciones_pt')->where('temporada_id', $temporada?->id)
+            ->where('accion', 'pendiente_validacion')->where('configuracion_hash', $this->lecturas->huellaConfiguracion($config))
+            ->orderBy('id')->get(['numero', 'huella_origen', 'created_at'])->keyBy('numero');
         $pendientes = [];
         $porResolver = [];
         $diferencias = [];
@@ -100,8 +104,13 @@ class ServicioPendientesValidacionOrigen
                 continue;
             }
             $intento = $intentos->get($pallet->numero_pallet);
+            $pedido = $prioritarios->get($pallet->numero_pallet);
+            $fila = $this->pallet($pallet, $resuelto);
+            if ($pedido && $pedido->huella_origen === $pallet->huella && $pallet->modificado_origen_at?->lte($pedido->created_at)) {
+                $fila['validacion_fisica_solicitada'] = true;
+            }
             if ($intento) {
-                $porResolver[] = [...$this->pallet($pallet, $resuelto), 'validacion' => [
+                $porResolver[] = [...$fila, 'validacion' => [
                     'situacion' => $this->situacion($intento, $folio),
                     'intento' => $intento->numero_intento,
                     'motivo' => $intento->motivo?->value,
@@ -111,7 +120,7 @@ class ServicioPendientesValidacionOrigen
 
                 continue;
             }
-            $pendientes[] = $this->pallet($pallet, $resuelto);
+            $pendientes[] = $fila;
         }
         $catalogoPendiente = $this->catalogo->pendientes();
 
