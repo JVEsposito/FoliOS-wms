@@ -34,6 +34,10 @@ async function abrir(browser, width, identity) {
         if (pathname === '/api/acceso-oficina') return route.fulfill({ json: { usuario: identity } });
         if (pathname === '/api/intervenciones-planificador/liberacion-masiva' && request.method() === 'GET') return route.fulfill({ json: { data: resumen } });
         if (pathname === '/api/intervenciones-planificador/liberacion-masiva' && request.method() === 'POST') {
+            // Como Laravel: sin Content-Type JSON no lee el cuerpo y rechaza los campos obligatorios.
+            if (!String(request.headers()['content-type'] ?? '').includes('application/json')) {
+                return route.fulfill({ status: 422, json: { message: 'validation.required', errors: { motivo: ['validation.required'] } } });
+            }
             state.writes.push(request.postDataJSON());
             // La primera respuesta se pierde: el reintento debe llevar el mismo identificador.
             if (state.fails-- > 0) return route.fulfill({ status: 503, json: { message: 'Respuesta perdida. Reintenta.' } });

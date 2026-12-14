@@ -69,7 +69,7 @@ export function mountReleaseAll({ button, dialog, api, escapeHtml: esc, createUu
         const error = form.querySelector('#operationReleaseAllError');
         error.textContent = '';
         try {
-            const { data } = await api(RUTA, { method: 'POST', body: JSON.stringify({ operacion_id: attempt.operacion_id, motivo }) });
+            const { data } = await api(RUTA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operacion_id: attempt.operacion_id, motivo }) });
             dialog.close();
             toast(`${data.liberadas} maniobras liberadas · ${data.respetadas_total} respetadas`);
             await onDone?.(data);

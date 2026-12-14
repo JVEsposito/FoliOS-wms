@@ -356,6 +356,8 @@ async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     headers.set('Accept', 'application/json');
     headers.set('Authorization', `Bearer ${state.token}`);
+    // Sin este encabezado Laravel no lee el cuerpo JSON y rechaza los campos como faltantes.
+    if (typeof options.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12_000);
 
