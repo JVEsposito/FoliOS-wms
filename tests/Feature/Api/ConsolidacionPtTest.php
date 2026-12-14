@@ -185,7 +185,10 @@ class ConsolidacionPtTest extends TestCase
         $folio->update(['marca' => 'OTRA']);
         $this->postJson(self::URL.'/aplicar', $datos)->assertConflict();
         $folio->update(['marca' => 'MARCA']);
+        $this->getJson($this->urlCorte($lectura))->assertOk()->assertJsonPath('filas.0.firma', null);
+        $lectura = $this->leer([['Pallet' => 'CAJAS', 'cantidad' => 9]]);
         $datos = $this->solicitud($lectura);
+        $this->travel(1)->minute();
         $this->leer([['Pallet' => 'CAJAS', 'cantidad' => 9]]);
         $this->postJson(self::URL.'/aplicar', $datos)->assertConflict();
         $this->assertSame(12, $folio->refresh()->datos_externos['cantidad_cajas']);
@@ -213,7 +216,9 @@ class ConsolidacionPtTest extends TestCase
         $this->travel(1)->minute();
         $lectura = $this->leer();
         $datos = $this->solicitud($lectura, 'LOCAL');
-        $this->postJson(self::URL.'/aplicar', [...$datos, 'bodega' => 'OTRA'])->assertConflict();
+        $this->postJson(self::URL.'/aplicar', $datos)->assertConflict();
+        $datos['salida_verificada'] = true;
+        $this->postJson(self::URL.'/aplicar', [...$datos, 'bodega' => 'OTRA', 'operacion_id' => (string) Str::uuid()])->assertConflict();
         $this->postJson(self::URL.'/aplicar', [...$datos, 'operacion_id' => (string) Str::uuid()])->assertOk();
         $this->assertFalse($folio->refresh()->activo);
         $this->assertSame('retirado_definitivo', $folio->estado_operacional->value);
@@ -237,6 +242,23 @@ class ConsolidacionPtTest extends TestCase
         $this->postJson(self::URL.'/aplicar', $datos)->assertConflict();
         $this->assertSame(12, $uno->refresh()->datos_externos['cantidad_cajas']);
         $this->assertDatabaseCount('consolidaciones_pt', 0);
+    }
+
+    public function test_no_suma_cajas_ajenas_y_muestra_el_ultimo_pallet_ausente_para_revision(): void
+    {
+        $this->folio('NUMERO-COMPARTIDO', ['exportadora' => 'OTRO']);
+        $this->folio('ULTIMO');
+        $lectura = $this->leer([['Pallet' => 'NUMERO-COMPARTIDO', 'cantidad' => 12], ['Pallet' => 'ULTIMO', 'cantidad' => 12]]);
+        $filas = $this->actingAs($this->admin, 'sanctum')->getJson($this->urlCorte($lectura))
+            ->assertOk()->collect('filas')->keyBy('numero');
+        $this->assertFalse($filas['NUMERO-COMPARTIDO']['en_folios']);
+        $this->assertNull($filas['NUMERO-COMPARTIDO']['local']);
+        $this->assertNull($filas['NUMERO-COMPARTIDO']['firma']);
+        $this->travel(1)->minute();
+        $lectura = $this->leer([['Pallet' => 'DE-OTRO', 'cod_empresa' => 'OTRO', 'cantidad' => 1]]);
+        $this->getJson(self::URL.'/alcances')->assertOk()->assertJsonFragment(self::AMBITO);
+        $this->getJson($this->urlCorte($lectura))->assertOk()->assertJsonCount(1, 'filas')
+            ->assertJsonPath('filas.0.numero', 'ULTIMO')->assertJsonPath('filas.0.firma', null);
     }
 
     private function solicitud(LecturaStockOrigen $lectura, string $numero = 'CAJAS'): array

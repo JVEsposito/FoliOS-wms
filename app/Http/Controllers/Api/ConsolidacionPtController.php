@@ -38,6 +38,7 @@ class ConsolidacionPtController extends Controller
             ...self::ALCANCE,
             'operacion_id' => ['required', 'uuid'],
             'confirmado' => ['required', 'accepted'],
+            'salida_verificada' => ['sometimes', 'boolean'],
             'motivo' => ['required', 'string', 'min:10', 'max:500'],
             'seleccion' => ['required', 'array', 'list', 'min:1', 'max:50'],
             'seleccion.*' => ['required', 'array:numero,firma'],

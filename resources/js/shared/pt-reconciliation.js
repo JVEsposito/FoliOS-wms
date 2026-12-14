@@ -18,7 +18,7 @@ const endpoint = '/api/existencias/consolidacion-pt';
 const action = { retirar: 'Retirar de existencia', ajustar_cajas: 'Ajustar cajas', pendiente_validacion: 'Dejar en validación' };
 const time = (value) => datetime.format(new Date(value));
 const scopeLabel = ({ nombre, cliente, bodega, temporada_origen }) =>
-    `${nombre && nombre !== cliente ? nombre + ' · ' : ''}${cliente} · Bodega ${bodega} · Temporada ${temporada_origen}`;
+    `${nombre && nombre !== cliente ? nombre + ' · ' : ''}${cliente} · Origen PT ${bodega} · Temporada ${temporada_origen}`;
 
 // La ausencia en un lado aporta cero al total. Un folio sin cantidad deja el total incompleto.
 function difference(row) {
@@ -51,11 +51,15 @@ function exportView(cut, rows) {
             difference(row), row.observaciones.join(' · '), action[row.accion], cut.temporada, cut.cliente, cut.bodega,
             cut.temporada_origen, cut.filtros.join(' · '), cut.leida_at, cut.corte_at, cut.lectura_id, cut.excluidos]);
     }
+    downloadCsv(lines, 'Cruce-PT', cut);
+}
+
+function downloadCsv(lines, title, cut) {
     const csv = lines.map((line) => line.map(csvCell).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Cruce-PT-${cut.corte_at.slice(0, 10)}.csv`;
+    link.download = `${title}-${cut.corte_at.slice(0, 10)}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -83,6 +87,12 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
         </div>
         <div data-view hidden>
             <p data-cut></p>
+            <details data-unknown hidden>
+                <summary>Ver folios locales sin antecedente en este alcance</summary>
+                <p>Estos folios quedan fuera de los totales y de los ajustes. Verifica su origen antes de regularizarlos.</p>
+                <button type="button" class="secondary-button" data-unverified>Descargar lista completa</button>
+                <div class="pt-cross__scroll" data-unknown-table></div>
+            </details>
             <div class="inventory-filters">
                 <label>Resultado<select data-state><option value="">Todos los resultados</option>
                     <option value="pending">Todo salvo coincidencias</option>
@@ -104,7 +114,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
                 <table aria-label="Detalle de existencias en cajas">
                     <thead><tr><th>Folio y cliente</th><th>Resultado</th><th>Ubicación y carga</th>
                         <th class="qty">FoliOS</th><th class="qty">Planta</th><th class="qty">Diferencia</th><th>Observaciones</th><th>Ajuste</th>
-                    </tr></thead><tbody></tbody>
+                    </tr></thead><tbody data-results></tbody>
                 </table>
             </div>
             <div class="pt-cross__links">Revisar en
@@ -223,6 +233,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
             message.textContent = [`Planta ${time(cut.leida_at)} · FoliOS ${time(cut.corte_at)} · Hora de Chile`,
                 `Temporada FoliOS ${cut.temporada}`, ...cut.filtros].join(' · ');
             find('cut').textContent = `Folios locales de este cliente sin antecedente en el alcance · ${format(cut.excluidos)}. Los totales corresponden a los filtros del cruce.`;
+            showUnverified();
             find('state').value = find('search').value = '';
             filter();
             view.hidden = false;
@@ -250,6 +261,24 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
         renderPage();
     }
 
+    function showUnverified() {
+        const rows = cut.sin_antecedente || [];
+        const details = find('unknown');
+        details.hidden = !rows.length;
+        details.open = false;
+        find('unknown-table').replaceChildren();
+        if (!rows.length) return;
+        const columns = ['Folio', 'Cliente', 'Ubicación', 'Tipo', 'Estado', 'Cajas'];
+        const cells = (r) => [r.numero, r.cliente, r.ubicacion, r.tipo, readable(r.estado), r.cajas ?? 'Sin dato'];
+        find('unknown-table').innerHTML = (rows.length > 50 ? '<p>Primeros 50 folios. La descarga incluye la lista completa.</p>' : '')
+            + '<table><thead><tr>' + columns.map((c) => '<th>' + c + '</th>').join('') + '</tr></thead><tbody>'
+            + rows.slice(0, 50).map((r) => '<tr>' + cells(r).map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('')
+            + '</tbody></table>';
+        find('unverified').onclick = () => {
+            if (current() && cut) downloadCsv([columns, ...rows.map(cells)], 'PT-sin-antecedente', cut);
+        };
+    }
+
     function renderPage() {
         const offset = page * pageSize;
         find('prev').disabled = page === 0;
@@ -258,7 +287,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
             ? `${format(offset + 1)}–${format(Math.min(offset + pageSize, filtered.length))} de ${format(filtered.length)} · Cajas por folio`
             : 'Sin resultados para estos filtros.';
         const amount = (present, boxes, type) => present ? `${format(boxes)}<small>${esc(readable(type))}</small>` : '—';
-        view.querySelector('tbody').innerHTML = filtered.slice(offset, offset + pageSize).map((r, i) => `
+        view.querySelector('[data-results]').innerHTML = filtered.slice(offset, offset + pageSize).map((r, i) => `
             <tr><td><strong>${esc(r.numero)}</strong><small>${esc([...new Set([r.cliente, r.cliente_planta].filter(Boolean))].join(' · '))}</small></td>
                 <td><strong>${esc(labels[r.estado])}</strong><small>${esc(readable(r.estado_local))}</small></td>
                 <td>${esc(r.ubicacion || '—')}<small>${esc(r.carga)}</small></td>
@@ -278,7 +307,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
         find('review').textContent = `Revisar selección (${selected.size})` + (hidden ? ` · ${hidden} fuera del filtro` : '');
     }
 
-    view.querySelector('tbody').addEventListener('change', ({ target }) => {
+    find('results').addEventListener('change', ({ target }) => {
         if (!target.matches('[data-index]')) return;
         const row = filtered[target.dataset.index];
         if (target.checked && selected.size >= 50) {
@@ -306,7 +335,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
             retired && 'Los retiros dejan el folio inactivo y conservan su historial.',
             rows.some((r) => r.accion === 'pendiente_validacion') && 'Los pendientes requieren validación física. No crean stock, ubicación ni aprobación de prefrío.',
         ].filter(Boolean).join(' ');
-        find('picked').innerHTML = rows.map((r) => `<tr><td>${esc(r.numero)}</td>
+        find('picked').innerHTML = rows.map((r) => `<tr><td>${esc(r.numero)}<small>${esc(r.observaciones.join(' · '))}</small></td>
             <td>${esc(action[r.accion])}<small>Planta · ${r.en_planta ? format(r.planta) + ' cajas · ' + esc(r.tipo_planta) : 'Ausente'}</small></td>
             <td>${format(before(r))} ${esc(r.tipo_local || '')}</td>
             <td>${format(after(r))} ${r.accion === 'ajustar_cajas' ? esc(r.tipo_planta) : ''}</td></tr>`).join('');
@@ -326,7 +355,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
         try {
             // Repetir el mismo envío tras una pérdida de conexión conserva su UUID.
             if (operation?.motivo !== motivo) operation = { motivo, operacion_id: createUuid() };
-            const payload = { ...context(), ...operation, confirmado: true, seleccion: [...selected].map(({ numero, firma }) => ({ numero, firma })) };
+            const payload = { ...context(), ...operation, confirmado: true, salida_verificada: [...selected].some((r) => r.accion === 'retirar'), seleccion: [...selected].map(({ numero, firma }) => ({ numero, firma })) };
             const result = await api(`${endpoint}/aplicar`, { method: 'POST', body: JSON.stringify(payload) });
             if (!current()) return;
             dialog.close();
@@ -369,7 +398,7 @@ export function mountPtReconciliation({ cards, api, escapeHtml: esc, toast, toke
                         <thead><tr><th>Fecha y usuario</th><th>Folio y origen</th><th>Acción</th><th>Antes</th><th>Después</th><th>Planta</th><th>Motivo y operación</th></tr></thead>
                         <tbody>${data.map((r) => `<tr><td>${time(r.created_at)}<small>${esc(r.usuario)}</small></td>
                             <td><strong>${esc(r.numero)}</strong><small>${esc(scopeLabel(r))}</small></td>
-                            <td>${esc(action[r.accion] || r.accion)}</td><td>${format(r.antes)}</td><td>${format(r.despues)}</td>
+                            <td>${esc(action[r.accion] || r.accion)}<small>Lectura ${time(r.leida_at)}</small></td><td>${format(r.antes)}</td><td>${format(r.despues)}</td>
                             <td>${r.planta == null ? '—' : format(r.planta)}</td><td>${esc(r.motivo)}<small>${esc(r.operacion_id)}</small></td></tr>`).join('')}</tbody>
                     </table></div>`;
             find('back').onclick = () => historyPage(p - 1);

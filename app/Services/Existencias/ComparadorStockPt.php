@@ -28,7 +28,7 @@ final class ComparadorStockPt
             'PI' => 'saldo',
             default => null,
         };
-        if ($tipo === null || $tipo !== $pallet->tipo_bulto || $pallet->tipo_mezclado) {
+        if ($pallet->tipo_mezclado || ($pallet->presente && ($tipo === null || $tipo !== $pallet->tipo_bulto))) {
             $revisar[] = 'Tipo PC/PI ausente o mezclado';
         }
         if ($pallet->mezclados || $cajas < 1 || $pallet->cajas < 1 || isset($datos['kilos_netos'])) {
@@ -62,6 +62,7 @@ final class ComparadorStockPt
             }
         }
 
+        $cambios = [];
         $lineas = $datos['composicion'] ?? [];
         $actual = $this->distribucion($lineas, false, $cajas);
         $destino = $this->distribucion($pallet->composicion ?? [], true, $pallet->cajas);
@@ -92,7 +93,7 @@ final class ComparadorStockPt
         if ($cajas !== $pallet->cajas) {
             $diferencias[] = "Cajas $cajas → {$pallet->cajas}";
         }
-        $diferencias = [...$diferencias, ...($cambios ?? [])];
+        $diferencias = [...$diferencias, ...$cambios];
 
         return ['seguro' => $seguro, 'diferencias' => $diferencias, 'revisar' => array_values(array_unique($revisar)),
             'composicion' => $lineas];

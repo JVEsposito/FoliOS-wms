@@ -171,6 +171,18 @@ class ServicioCorreccionValidacionPallet
                     ]];
             }
             $composicion = $this->composicionSolicitada($validacionBloqueada, $articulo, $payload, $snapshot, $composicionAnterior);
+            // La validación histórica puede preceder a un ajuste de existencia confirmado.
+            if (DB::table('consolidaciones_pt')->where('folio_id', $folio->id)->lockForUpdate()->exists()) {
+                $distribucion = static fn (Collection $lineas) => $lineas->map(fn (array $linea) => [
+                    $linea['csg'] ?? null, $linea['lote_materia_prima'] ?? null, $linea['proceso_packing'] ?? null,
+                    (int) $linea['cantidad_cajas'],
+                ])->sort()->values()->all();
+                if (! $folio->activo || $folio->tipo_bulto->value !== $payload['tipo_bulto']
+                    || (int) ($folio->datos_externos['cantidad_cajas'] ?? 0) !== $payload['cantidad_cajas']
+                    || $distribucion(collect($folio->datos_externos['composicion'] ?? [])) !== $distribucion($composicion)) {
+                    throw new ConflictoOperacion('La corrección cambiaría un saldo consolidado. Revisa la existencia actual del folio en Frigorífico.');
+                }
+            }
             $calibreResumen = ComposicionCalibresValidacion::resumen($composicion);
             $csgResumen = $composicion->pluck('csg')->unique()->count() === 1
                 ? $composicion->first()['csg']

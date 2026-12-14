@@ -5,6 +5,7 @@ namespace App\Services\Existencias;
 use App\Exceptions\ConflictoOperacion;
 use App\Models\ConexionExterna;
 use App\Models\ConfiguracionOrigen;
+use App\Models\Folio;
 use App\Models\LecturaStockOrigen;
 use App\Models\PalletStockOrigen;
 use App\Services\Integraciones\ServicioCatalogoStockOrigen;
@@ -26,13 +27,13 @@ final class CortePlantaPt
         [$lectura, $config] = $this->vigente();
         $temporada = $this->temporadas->obtener();
         $bodega = $this->frigorifico($config);
-        $grupos = $this->copia($lectura)->where('presente', true)
-            ->where('bodega_origen', $bodega)->whereNotNull('empresa')->whereNotNull('temporada_origen')
-            ->whereJsonDoesntContain('mezclados', 'empresa')->whereJsonDoesntContain('mezclados', 'temporada_origen')
-            ->distinct()->orderBy('empresa')->orderBy('temporada_origen')->get(['empresa', 'temporada_origen', 'bodega_origen']);
+        $grupos = $this->identificados($lectura, $bodega)
+            ->where(fn ($q) => $q->where('presente', true)->orWhereIn('numero_pallet', Folio::query()
+                ->where('temporada_id', $temporada->id)->where('activo', true)->whereIn('tipo_bulto', ['pallet', 'saldo'])->select('numero_folio')))
+            ->distinct()->orderBy('empresa')->orderBy('temporada_origen')->get(['empresa', 'temporada_origen']);
         $opciones = [];
         foreach ($grupos as $grupo) {
-            if ($grupo->bodega_origen === $bodega) {
+            if (filled($grupo->empresa) && filled($grupo->temporada_origen)) {
                 $opciones[] = ['cliente' => $grupo->empresa, 'nombre' => $this->catalogo->cliente($grupo->empresa)?->nombre ?? $grupo->empresa,
                     'bodega' => $bodega, 'temporada_origen' => $grupo->temporada_origen];
             }
@@ -46,26 +47,42 @@ final class CortePlantaPt
 
     public function abrir(array $datos, bool $bloquear): array
     {
-        [$lectura, $config] = $this->vigente($bloquear);
         $temporada = $this->temporadas->obtener($bloquear);
+        if ($bloquear) {
+            // Antes de la primera lectura sin bloqueo, esperar cualquier reserva o movimiento concurrente.
+            Folio::whereIn('numero_folio', array_column($datos['seleccion'], 'numero'))->orderBy('id')->lockForUpdate()->get(['id']);
+        }
+        [$lectura, $config] = $this->vigente($bloquear);
         if ($lectura->id !== $datos['lectura_id'] || $datos['bodega'] !== $this->frigorifico($config)) {
             throw new ConflictoOperacion('Cambió el corte o el origen de frigorífico. Vuelve a consultar.');
         }
-        $consulta = $this->copia($lectura)
-            ->where('empresa', $datos['cliente'])->where('bodega_origen', $datos['bodega'])
-            ->where('temporada_origen', $datos['temporada_origen'])
-            ->whereJsonDoesntContain('mezclados', 'empresa')->whereJsonDoesntContain('mezclados', 'temporada_origen');
-        $muestra = (clone $consulta)->where('presente', true)->first();
-        if (! $muestra || $muestra->empresa !== $datos['cliente'] || $muestra->bodega_origen !== $datos['bodega']
-            || $muestra->temporada_origen !== $datos['temporada_origen']) {
-            throw new ConflictoOperacion('El alcance debe contener stock vigente del cliente en frigorífico.');
+        $grupo = $this->identificados($lectura, $datos['bodega'])->where('empresa', $datos['cliente']);
+        $consulta = (clone $grupo)->where('temporada_origen', $datos['temporada_origen']);
+        $muestra = (clone $consulta)->orderByDesc('presente')->first();
+        if (! $muestra || $muestra->empresa !== $datos['cliente'] || $muestra->temporada_origen !== $datos['temporada_origen']) {
+            throw new ConflictoOperacion('El alcance no corresponde al cliente y la temporada del corte.');
         }
+        $variosCiclos = $grupo->where('presente', true)->where('temporada_origen', '!=', $datos['temporada_origen'])->exists();
+        $cabecera = $this->cabecera($lectura, $config, $temporada->codigo);
+        $cabecera['varios_ciclos'] = $variosCiclos;
+        $cabecera['sin_presentes'] = ! $muestra->presente;
+        $campos = $config['perfil']['campos'] ?? [];
+        $permitidos = [$campos['cod_empresa'] ?? 'cod_empresa', $campos['cod_bodega'] ?? 'cod_bodega', $campos['cod_temporada'] ?? 'cod_temporada'];
+        $cabecera['parcial'] = collect($config['perfil']['filtros'] ?? [])->contains(fn ($f) => ! in_array($f['columna'], $permitidos, true)
+            && ! ($f['columna'] === 'cod_tipo_articulo' && strtoupper((string) $f['valor']) === 'PT'));
 
-        // Para un ausente solo sirve un antecedente global de la misma configuración.
-        $consulta->whereIn('lectura_stock_origen_id', LecturaStockOrigen::query()->select('id')
-            ->where('configuracion_hash', $lectura->configuracion_hash)->whereNull('numero_pallet')->where('estado', 'correcta'));
+        return [$lectura, $temporada, $consulta, $cabecera];
+    }
 
-        return [$lectura, $temporada, $consulta, $this->cabecera($lectura, $config, $temporada->codigo)];
+    private function identificados(LecturaStockOrigen $lectura, string $bodega): Builder
+    {
+        // Solo sirven antecedentes globales de esta configuración. El modo clásico ya filtraba por bodega en SQL.
+        return $this->copia($lectura)->where(fn ($q) => $q->where('bodega_origen', $bodega)
+            ->when($lectura->bodega === $bodega, fn ($q) => $q->orWhereNull('bodega_origen')))
+            ->whereNotNull('empresa')->whereNotNull('temporada_origen')
+            ->whereJsonDoesntContain('mezclados', 'empresa')->whereJsonDoesntContain('mezclados', 'temporada_origen')
+            ->whereIn('lectura_stock_origen_id', LecturaStockOrigen::query()->select('id')
+                ->where('configuracion_hash', $lectura->configuracion_hash)->whereNull('numero_pallet')->where('estado', 'correcta'));
     }
 
     private function vigente(bool $bloquear = false): array

@@ -46,18 +46,25 @@ final class ConsolidacionPt
         [$lectura, $temporada, $consulta, $cabecera] = $this->corte->abrir($datos, false);
         $cliente = $this->catalogo->cliente($datos['cliente']);
         $locales = $this->locales($temporada)->whereIn('exportadora', [$datos['cliente'], $cliente?->nombre ?? $datos['cliente']]);
-        $excluidos = (clone $locales)->whereNotIn('numero_folio', (clone $consulta)->select('numero_pallet'))->count();
+        $sinAntecedente = (clone $locales)->whereNotIn('numero_folio', (clone $consulta)->select('numero_pallet'))
+            ->with(['ubicacionActual.camara:id,codigo', 'ubicacionActual.posicion:id,etiqueta'])
+            ->orderBy('numero_folio')->lazy(300)->map(fn (Folio $f) => [
+                'numero' => $f->numero_folio, 'tipo' => $f->tipo_bulto->value, 'estado' => $f->estado_operacional->value,
+                'cajas' => $f->datos_externos['cantidad_cajas'] ?? null, 'cliente' => $f->exportadora,
+                'ubicacion' => trim($f->ubicacionActual?->camara?->codigo.' '.$f->ubicacionActual?->posicion?->etiqueta),
+            ])->all();
         $consulta->where(fn ($q) => $q->where('presente', true)->orWhereIn('numero_pallet', $locales->select('numero_folio')));
         $filas = [];
         // No limitar el universo a los pendientes de Validación ni cargar las genealogías de toda la planta.
         foreach ($consulta->orderBy('numero_pallet')->lazy(300)->chunk(300) as $grupo) {
-            foreach ($this->revisar($grupo->all(), $lectura, $temporada, $cliente, $datos, $usuario, false) as $plan) {
+            foreach ($this->revisar($grupo->all(), $lectura, $temporada, $cliente, $datos + $cabecera, $usuario, false) as $plan) {
                 $filas[] = $plan['fila'];
             }
         }
 
         return $cabecera + ['cliente' => $datos['cliente'], 'temporadas_origen' => [$datos['temporada_origen']],
-            'temporada_origen' => $datos['temporada_origen'], 'excluidos' => $excluidos, 'filas' => $filas];
+            'temporada_origen' => $datos['temporada_origen'], 'excluidos' => count($sinAntecedente),
+            'sin_antecedente' => $sinAntecedente, 'filas' => $filas];
     }
 
     public function aplicar(array $datos, User $usuario): void
@@ -77,18 +84,21 @@ final class ConsolidacionPt
                 operacionId: $datos['operacion_id'],
             ), function () use ($datos, $usuario): void {
                 // El motor verifica el UUID, el usuario y el hash también en reintentos.
-                if (DB::table('consolidaciones_pt')->where('operacion_id', $datos['operacion_id'])->exists()) {
+                if (DB::table('consolidaciones_pt')->where('operacion_id', $datos['operacion_id'])->lockForUpdate()->first(['id'])) {
                     return;
                 }
-                [$lectura, $temporada, $consulta] = $this->corte->abrir($datos, true);
+                [$lectura, $temporada, $consulta, $cabecera] = $this->corte->abrir($datos, true);
                 $cliente = $this->catalogo->cliente($datos['cliente']);
                 $firmas = array_column($datos['seleccion'], 'firma', 'numero');
                 $pallets = $consulta->whereIn('numero_pallet', array_column($datos['seleccion'], 'numero'))->orderBy('id')->lockForUpdate()->get();
-                $planes = $this->revisar($pallets->all(), $lectura, $temporada, $cliente, $datos, $usuario, true);
+                $planes = $this->revisar($pallets->all(), $lectura, $temporada, $cliente, $datos + $cabecera, $usuario, true);
                 foreach ($planes as $plan) {
                     $fila = $plan['fila'];
                     if (! $fila['firma'] || ! hash_equals($fila['firma'], $firmas[$fila['numero']] ?? '')) {
                         throw new ConflictoOperacion("Cambió el folio {$fila['numero']} o está bloqueado. Revisa el cruce completo.");
+                    }
+                    if ($fila['accion'] === 'retirar' && ! ($datos['salida_verificada'] ?? false)) {
+                        throw new ConflictoOperacion('Debes confirmar la salida física de cada folio antes de retirarlo.');
                     }
                     unset($firmas[$fila['numero']]);
                 }
@@ -124,8 +134,9 @@ final class ConsolidacionPt
             ->with(['ubicacionActual.camara:id,codigo', 'ubicacionActual.posicion:id,etiqueta', 'asignacionCargaActual.carga:id,codigo'])
             ->withExists([
                 'material', 'reservaCargaActual', 'reingresoPendiente', 'retencionOperacionalActiva',
-                'procesosPrefrio as en_tunel' => fn ($q) => $q->whereIn('estado', ['cargado', 'en_proceso'])
-                    ->orWhere(fn ($p) => $p->pendienteRetiroParcial()),
+                'procesosPrefrio as en_tunel' => fn ($q) => $q->enTunelOperativo(),
+                'asignacionesCarga as carga_abierta' => fn ($q) => $q->whereIn('estado', ['pendiente', 'con_incidencia', 'en_anden', 'cargado']),
+                'movimientos as movimiento_posterior' => fn ($q) => $q->where('created_at', '>', $lectura->iniciada_at),
                 'tareasMovimiento as con_tareas' => fn ($q) => $q->whereNotIn('estado', ['completada', 'cancelada']),
                 'inspeccionesSag as en_inspeccion' => fn ($q) => $q->whereHas('lote', fn ($l) => $l->whereNotIn('estado', ['finalizado', 'cancelado'])),
             ])->orderBy('id')->get();
@@ -142,7 +153,7 @@ final class ConsolidacionPt
             ->whereIn('numero', $numeros)->orderBy('id')->get(['numero', 'huella_origen', 'created_at'])->keyBy('numero');
         $planes = [];
         foreach ($pallets as $p) {
-            if ($p->empresa !== $datos['cliente'] || $p->temporada_origen !== $datos['temporada_origen'] || $p->bodega_origen !== $datos['bodega']) {
+            if ($p->empresa !== $datos['cliente'] || $p->temporada_origen !== $datos['temporada_origen'] || ($p->bodega_origen ?? $p->bodega) !== $datos['bodega']) {
                 throw new ConflictoOperacion('Hay códigos de origen ambiguos en este alcance. Revisa el mapeo de planta.');
             }
             $numero = $p->numero_pallet;
@@ -154,6 +165,7 @@ final class ConsolidacionPt
             $mismoCliente = ! $f || (in_array(mb_strtoupper(trim((string) $f->exportadora)),
                 [mb_strtoupper($p->empresa), mb_strtoupper($cliente?->nombre ?? $p->empresa)], true)
                 && (! $f->cliente_comercial_id || $f->cliente_comercial_id === $cliente?->cliente_id));
+            $activo = $activo && $mismoCliente && $grupo->count() === 1;
             if (! $p->presente && ! $activo) {
                 continue;
             }
@@ -162,23 +174,28 @@ final class ConsolidacionPt
             $composicion = null;
             $bloqueo = match (true) {
                 $grupo->count() > 1 => 'Número con varios registros locales',
-                ! $mismoCliente => 'El número pertenece a otro cliente en FoliOS',
+                $mismoCliente === false => 'El número pertenece a otro cliente en FoliOS',
                 $cliente && ! $cliente->activo => 'Cliente inactivo',
                 $p->fecha_embalaje && ! $temporada->incluyeFecha($p->fecha_embalaje->toDateString()) => 'Embalado fuera de la temporada activa',
+                $datos['varios_ciclos'] && ! $p->fecha_embalaje => 'Hay más de una temporada y falta la fecha de embalaje',
+                $datos['sin_presentes'] => 'Sin stock de referencia para el cliente en este corte. Solo revisión',
+                $datos['parcial'] => 'Los filtros de origen pueden omitir líneas de un pallet. Solo revisión',
                 $p->cajas < 1 => 'Planta informa cero cajas',
                 $f && ! $activo => 'Existe un registro histórico o de otro dominio. Revisar reingreso o repaletizaje',
+                $f && ($f->updated_at?->gt($lectura->iniciada_at) || $f->fecha_ingreso?->gt($lectura->iniciada_at)
+                    || $f->ubicacionActual?->updated_at?->gt($lectura->iniciada_at) || $f->movimiento_posterior) => 'Folio modificado después del corte. Vuelve a leer planta',
                 $f && ($f->estado_operacional === EstadoOperacionalFolio::Bloqueado
                     || $f->condicion_termica === CondicionTermicaFolio::Retenido
                     || $f->habilitacion_almacenamiento === HabilitacionAlmacenamientoFolio::Retenido
                     || $f->retencion_operacional_activa_exists || isset($retenidos[$f->id])) => 'Retención o bloqueo vigente',
-                $f && ($f->reserva_carga_actual_exists || $f->asignacionCargaActual || $f->reingreso_pendiente_exists
+                $f && ($f->reserva_carga_actual_exists || $f->carga_abierta || $f->asignacionCargaActual || $f->reingreso_pendiente_exists
                     || $comprometidos->has($f->id)) => 'Compromiso de carga, reingreso o mercado nacional',
-                $f && ($f->en_tunel || $f->condicion_termica === CondicionTermicaFolio::EnProceso
+                $f && ($f->en_tunel || in_array($f->condicion_termica, [CondicionTermicaFolio::EnProceso, CondicionTermicaFolio::RequiereReproceso], true)
                     || $f->en_inspeccion || $f->con_tareas || $custodias->has($f->id)) => 'Prefrío, inspección SAG o labor en curso',
                 default => null,
             };
             if (! $activo) {
-                $estado = 'solo_planta';
+                $estado = $f ? 'revisar' : 'solo_planta';
                 $previo = $pendientes->get($numero);
                 if ($previo && $previo->huella_origen === $p->huella && $p->modificado_origen_at?->lte($previo->created_at)) {
                     $observaciones[] = 'Ya enviado a validación física';
@@ -228,8 +245,13 @@ final class ConsolidacionPt
         return $planes;
     }
 
-    private function registrar(array $planes, LecturaStockOrigen $lectura, Temporada $temporada, array $datos, User $usuario): void
-    {
+    private function registrar(
+        array $planes,
+        LecturaStockOrigen $lectura,
+        Temporada $temporada,
+        array $datos,
+        User $usuario,
+    ): void {
         $retiros = $cambios = $camaras = [];
         foreach ($planes as $plan) {
             $fila = $plan['fila'];
@@ -257,7 +279,7 @@ final class ConsolidacionPt
                 'lectura_id' => $lectura->id, 'leida_at' => $lectura->terminada_at, 'configuracion_hash' => $lectura->configuracion_hash,
                 'huella_origen' => $pallet->huella, 'antes' => $fila['local'] ?? 0, 'planta' => $fila['planta'],
                 'despues' => $fila['accion'] === 'ajustar_cajas' ? $pallet->cajas : 0,
-                'respaldo' => json_encode(['antes' => $antes, 'despues' => $folio?->getAttributes(), 'ubicacion_antes' => $ubicacion?->getAttributes(),
+                'respaldo' => json_encode(['salida_verificada' => $datos['salida_verificada'] ?? false, 'antes' => $antes, 'despues' => $folio?->getAttributes(), 'ubicacion_antes' => $ubicacion?->getAttributes(),
                     'origen' => $pallet->toArray(), 'revision' => $fila], JSON_THROW_ON_ERROR), 'created_at' => now(),
             ]);
         }
