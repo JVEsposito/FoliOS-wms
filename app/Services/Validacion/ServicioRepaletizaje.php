@@ -889,6 +889,11 @@ class ServicioRepaletizaje
                 throw new ConflictoOperacion('El repaletizaje tiene cajas comprometidas con mercado nacional.');
             }
 
+            if (DB::table('consolidaciones_pt')->whereIn('folio_id', $folioIds)
+                ->where('created_at', '>=', $repa->confirmado_at)->lockForUpdate()->exists()) {
+                throw new ConflictoOperacion('Un ajuste de existencia posterior impide restaurar el saldo anterior al repaletizaje.');
+            }
+
             $participacionPosterior = RepaletizajeDetalle::query()
                 ->whereIn('folio_origen_id', $folioIds)
                 ->whereHas('repaletizaje', function ($consulta) use ($repa): void {

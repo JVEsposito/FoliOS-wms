@@ -1,3 +1,5 @@
+import { mountPtReconciliation } from './shared/pt-reconciliation.js';
+
 const byId = (id) => document.getElementById(id);
 
 const elements = {
@@ -139,7 +141,11 @@ function persistSession(payload) {
     localStorage.setItem(keys.identity, JSON.stringify(payload.usuario));
 }
 
+let reconciliation;
+
 function clearSession() {
+    reconciliation?.remove();
+    reconciliation = null;
     state.token = null;
     state.identity = null;
     state.types = [];
@@ -239,6 +245,22 @@ function renderCards() {
     });
 }
 
+function syncReconciliation() {
+    if (state.identity?.rol !== 'administrador' || !state.identity.puede_consultar_validaciones_pallet
+        || !state.identity.puede_consultar_catalogo_cargas || !state.types.some(({ tipo }) => tipo === 'producto-terminado')) {
+        reconciliation?.remove();
+        reconciliation = null;
+        return;
+    }
+    if (reconciliation?.isConnected) return;
+    const token = state.token;
+    if (!token || localStorage.getItem(keys.token) !== token) return;
+    reconciliation = mountPtReconciliation({
+        cards: elements.cards, api, escapeHtml, toast, token,
+        valid: () => state.token === token && localStorage.getItem(keys.token) === token,
+    });
+}
+
 function renderConnections() {
     elements.connectionCount.textContent = String(state.connections.filter((item) => item.vigente).length);
     if (!state.connections.length) {
@@ -329,17 +351,21 @@ function filterQuery(type) {
 }
 
 async function loadInventory(showLoading = true) {
+    const token = state.token;
     if (showLoading) setBusy(true, 'Consultando existencias autorizadas…');
     try {
         const query = new URLSearchParams({ tipo: state.inventoryType });
         const payload = await api(`/api/existencias?${query.toString()}`);
+        if (!token || state.token !== token) return;
         state.types = payload.data || [];
         state.connections = payload.conexiones || [];
         renderFilters(payload.clientes || []);
         showApp();
         renderCards();
         renderConnections();
+        syncReconciliation();
     } catch (reason) {
+        if (reason.status === 403) reconciliation?.remove();
         if (reason.status !== 401) toast(reason.message || 'No fue posible cargar existencias.', true);
     } finally {
         if (showLoading) setBusy(false);
@@ -375,6 +401,10 @@ elements.logout.addEventListener('click', async () => {
         // La sesión local siempre se cierra aunque el servidor no responda.
     }
     clearSession();
+});
+
+window.addEventListener('storage', (event) => {
+    if (event.key === keys.token || event.key === null) reconciliation?.remove();
 });
 
 elements.reload.addEventListener('click', () => void loadInventory());

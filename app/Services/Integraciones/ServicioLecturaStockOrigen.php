@@ -291,6 +291,19 @@ class ServicioLecturaStockOrigen
                 $embalajes = $lineas->map(fn (array $fila): ?string => $this->fecha($fila['fecha_embalaje'] ?? null, $zona)?->toDateString())->filter()->sort()->values();
                 $recepciones = $lineas->map(fn (array $fila): ?CarbonImmutable => $this->fecha($fila['fecha_recepcion'] ?? null, $zona))->filter()->sort()->values();
 
+                // La bodega del perfil identifica la copia, no siempre la bodega física.
+                // Una línea sin identificación impide atribuir el pallet completo a un alcance.
+                foreach (['bodega_origen' => 'cod_bodega', 'estado_bulto_origen' => 'cod_estado_stock_paletizado'] as $campo => $columna) {
+                    $valores = $lineas->map(fn (array $fila) => $this->texto($fila[$columna] ?? null))->uniqueStrict();
+                    $articulo[$campo] = $valores->count() === 1 ? $valores->first() : null;
+                }
+                foreach (['empresa' => 'cod_empresa', 'temporada_origen' => 'cod_temporada'] as $campo => $columna) {
+                    if ($articulo[$campo] !== null && ! in_array($campo, $mezclados, true)
+                        && $lineas->contains(fn (array $fila) => $this->texto($fila[$columna] ?? null) !== $articulo[$campo])) {
+                        $mezclados[] = $campo;
+                    }
+                }
+
                 $pallet = [
                     'numero_pallet' => mb_substr($numero, 0, 50),
                     // PC = pallet completo, PI = saldo. Si el origen mezcla ambos, manda la mayoría de cajas.

@@ -287,7 +287,8 @@ function render() {
     renderCatalogNote(data);
 
     const withoutApproval = [...data.pendientes, ...data.por_resolver].sort((first, second) =>
-        receivedAt(first) - receivedAt(second) || first.numero.localeCompare(second.numero));
+        Number(!!second.validacion_fisica_solicitada) - Number(!!first.validacion_fisica_solicitada)
+        || receivedAt(first) - receivedAt(second) || first.numero.localeCompare(second.numero));
     const longest = withoutApproval.reduce((maximum, item) => Math.max(maximum, elapsedMinutes(item.recibido_origen_at) ?? 0), 1);
     elements.pendingBody.innerHTML = rows(withoutApproval, (item) => {
         const minutes = elapsedMinutes(item.recibido_origen_at);
@@ -295,7 +296,7 @@ function render() {
         <td><span class="pending-number folios-code">${officeCode(item.numero, escapeHtml)}</span>${bulkType(item)}</td>
         <td>${formatDate(item.recibido_origen_at)}<small>${[age(item.recibido_origen_at), `embalado ${formatDay(item.fecha_embalaje)}`].filter(Boolean).join(' · ')}</small>
             ${minutes === null ? '' : `<span class="pending-age-track" aria-hidden="true"><i style="inline-size:${Math.min(100, minutes / longest * 100)}%"></i></span>`}</td>
-        <td>${validationStatus(item)}${item.validacion ? `<small>${escapeHtml(validationReason(item.validacion))}</small>` : ''}</td>
+        <td>${item.validacion_fisica_solicitada ? '<strong>Validación física solicitada por Frigorífico</strong><br>' : ''}${validationStatus(item)}${item.validacion ? `<small>${escapeHtml(validationReason(item.validacion))}</small>` : ''}</td>
         <td class="pending-num">${number(item.cajas)}</td>
         <td>${article(item)}</td>
         <td>${composition(item)}</td>
