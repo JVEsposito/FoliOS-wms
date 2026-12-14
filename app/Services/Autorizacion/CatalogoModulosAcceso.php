@@ -77,6 +77,8 @@ class CatalogoModulosAcceso
 
     public const TABLET_HIDROCOOLER_MP = 'hidrocooler_mp';
 
+    public const TABLET_CAMARAS_MP = 'camaras_mp';
+
     public const TABLET_PREFRIO = 'prefrio';
 
     public const TABLET_OPERACION_MATERIALES = 'operacion_materiales';
@@ -259,6 +261,12 @@ class CatalogoModulosAcceso
                         'Fruta a proceso',
                         'Registrar viajes parciales de bins desde cámara hacia Packing.',
                         ['materia-prima.fruta-proceso'],
+                    ),
+                    $this->moduloTablet(
+                        self::TABLET_CAMARAS_MP,
+                        'Cámaras MP',
+                        'Ubicar lotes en el plano de estiba de las cámaras MP y ver qué lote tapa a cuál.',
+                        ['materia-prima.digitacion', 'frigorifico.camaras'],
                     ),
                 ],
             ],

@@ -24,6 +24,7 @@ export type TabletModule =
   | 'repaletizaje'
   | 'fruta_proceso'
   | 'hidrocooler_mp'
+  | 'camaras_mp'
   | 'prefrio'
   | 'operacion_materiales';
 
@@ -97,6 +98,8 @@ export type UserCapabilities = {
   puede_supervisar_lotes_materia_prima?: boolean;
   puede_consultar_hidrocooler_materia_prima?: boolean;
   puede_operar_hidrocooler_materia_prima?: boolean;
+  puede_ubicar_lotes_camara_mp?: boolean;
+  puede_ver_plano_camaras_mp?: boolean;
   puede_consultar_fruta_proceso?: boolean;
   puede_entregar_fruta_proceso?: boolean;
   puede_corregir_entregas_fruta_proceso?: boolean;
