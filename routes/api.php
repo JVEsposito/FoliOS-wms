@@ -543,6 +543,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/materia-prima/lotes/{loteMateriaPrima}/corregir-numero', [MateriaPrimaController::class, 'corregirNumero'])
         ->middleware('can:corregir-numero-lote-mp');
     // Plano de estiba de cámaras MP (docs/MODULO_MATERIA_PRIMA.md).
+    Route::get('/materia-prima/camaras', [PlanoCamaraMpController::class, 'camaras'])
+        ->middleware('can:consultar-plano-camaras-mp');
     Route::get('/materia-prima/camaras/{camara}/plano', [PlanoCamaraMpController::class, 'plano'])
         ->middleware('can:consultar-plano-camaras-mp');
     Route::middleware('can:ubicar-lotes-camara-mp')->prefix('materia-prima/lotes/{loteMateriaPrima}')->group(function () {

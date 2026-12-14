@@ -170,9 +170,16 @@ En las cámaras MP los lotes se estiban en **columnas verticales de bins**. El p
 - **Lotes sin ubicar:** los que ya estaban en la cámara, o con bins devueltos, aparecen con sus bins sin ubicar para irlos ubicando.
 - **Historial:** la ocupación vigente vive en `ocupaciones_columna_mp`. Los cambios quedan como eventos del lote: `ubicado_en_plano`, `reubicado_en_plano` y `retirado_del_plano`, con las columnas y los bins.
 
+- **Oficina:** en **Materia Prima › Plano de cámaras MP** (`/oficina/materia-prima/camaras`) se elige la cámara y se ve:
+  - el plano por banda, con las pilas coloreadas por cliente y la columna del frente marcada;
+  - los lotes, con su estado: visible, tapado por cuál, o con bins sin ubicar.
+
+  Quien puede ubicar usa **Ubicar** o **Reubicar**: ve la sugerencia, puede elegir otra banda y confirma. Si tapa lotes de otro cliente, debe confirmar con **Confirmar y tapar**.
+
 ```text
+GET  /api/materia-prima/camaras                  (cámaras MP con su plano y lotes sin ubicar)
 GET  /api/materia-prima/camaras/{camara}/plano
-GET  /api/materia-prima/lotes/{lote}/sugerencia-ubicacion
+GET  /api/materia-prima/lotes/{lote}/sugerencia-ubicacion?banda=N   (banda opcional, se usa primero)
 POST /api/materia-prima/lotes/{lote}/ubicar      {operacion_id, columnas: [{posicion_id, bins}], confirmar_tapado}
 POST /api/materia-prima/lotes/{lote}/reubicar    (mismo cuerpo; reemplaza la ubicación completa del lote)
 ```

@@ -1608,6 +1608,7 @@ class AlcanceOperacionalUsuario
             'puede_consultar_materia_prima' => $this->puedeConsultarMateriaPrima($usuario),
             'puede_gestionar_lotes_materia_prima' => $this->puedeGestionarLotesMateriaPrima($usuario),
             'puede_ubicar_lotes_camara_mp' => $this->puedeUbicarLotesCamaraMp($usuario),
+            'puede_ver_plano_camaras_mp' => $this->puedeUbicarLotesCamaraMp($usuario) || $this->puedeConsultarMateriaPrima($usuario),
             'puede_supervisar_lotes_materia_prima' => $this->puedeSupervisarLotesMateriaPrima($usuario),
             'puede_consultar_hidrocooler_materia_prima' => $this->puedeConsultarHidrocoolerMateriaPrima($usuario),
             'puede_operar_hidrocooler_materia_prima' => $this->puedeOperarHidrocoolerMateriaPrima($usuario),

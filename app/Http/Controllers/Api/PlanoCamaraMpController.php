@@ -12,14 +12,21 @@ use Illuminate\Http\Request;
 /** Plano de estiba de cámaras MP: columnas de bins por lote, sugerencia y aviso de tapado. */
 class PlanoCamaraMpController extends Controller
 {
+    public function camaras(ServicioPlanoCamaraMp $servicio): JsonResponse
+    {
+        return response()->json(['data' => $servicio->camaras()]);
+    }
+
     public function plano(Camara $camara, ServicioPlanoCamaraMp $servicio): JsonResponse
     {
         return response()->json(['data' => $servicio->plano($camara)]);
     }
 
-    public function sugerencia(LoteMateriaPrima $loteMateriaPrima, ServicioPlanoCamaraMp $servicio): JsonResponse
+    public function sugerencia(Request $request, LoteMateriaPrima $loteMateriaPrima, ServicioPlanoCamaraMp $servicio): JsonResponse
     {
-        return response()->json(['data' => $servicio->sugerir($loteMateriaPrima)]);
+        $banda = $request->validate(['banda' => ['nullable', 'integer', 'min:1', 'max:40']])['banda'] ?? null;
+
+        return response()->json(['data' => $servicio->sugerir($loteMateriaPrima, $banda !== null ? (int) $banda : null)]);
     }
 
     public function ubicar(Request $request, LoteMateriaPrima $loteMateriaPrima, ServicioPlanoCamaraMp $servicio): JsonResponse

@@ -50,6 +50,7 @@ class CatalogoOficinas
         ['materia-prima', 'Defectos de recepción', '/oficina/materia-prima/defectos-recepcion', '', ['puede_auditar_defectos_recepcion_mp']],
         ['materia-prima', 'Digitación de Lotes', '/oficina/materia-prima/lotes', 'materia-prima.digitacion', ['puede_consultar_materia_prima']],
         ['materia-prima', 'Recepción por CSG', '/oficina/materia-prima/recepciones-csg', 'materia-prima.digitacion', ['puede_consultar_materia_prima']],
+        ['materia-prima', 'Plano de cámaras MP', '/oficina/materia-prima/camaras', '', ['puede_ver_plano_camaras_mp']],
         ['materia-prima', 'Hidrocooler', '/oficina/materia-prima/hidrocooler', 'materia-prima.hidrocooler', ['puede_consultar_hidrocooler_materia_prima']],
         ['materia-prima', 'Órdenes de Proceso', '/oficina/materia-prima/ordenes-proceso', 'materia-prima.ordenes-proceso', ['puede_consultar_ordenes_proceso']],
         ['materia-prima', 'Fruta a Proceso', '/oficina/materia-prima/fruta-a-proceso', 'materia-prima.fruta-proceso', ['puede_consultar_fruta_proceso']],

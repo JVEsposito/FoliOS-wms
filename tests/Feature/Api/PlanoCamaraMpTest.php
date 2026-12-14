@@ -237,6 +237,24 @@ class PlanoCamaraMpTest extends TestCase
         $this->assertSame(2, EventoLoteMateriaPrima::where('tipo', 'retirado_del_plano')->count());
     }
 
+    public function test_lista_las_camaras_mp_y_sugiere_desde_la_banda_elegida(): void
+    {
+        $a = $this->lote('A', 20, $this->clienteX);
+        $b = $this->lote('B', 4, $this->clienteX);
+        $this->ubicar($a, [[1, 1, 8], [1, 2, 8], [1, 3, 4]])->assertOk();
+
+        $this->actingAs($this->camarero, 'sanctum')->getJson('/api/materia-prima/camaras')->assertOk()
+            ->assertJsonPath('data.0.codigo', 'MP-PLANO')
+            ->assertJsonPath('data.0.configurado', true)
+            ->assertJsonPath('data.0.altura_maxima_bins', 8)
+            ->assertJsonPath('data.0.lotes_sin_ubicar', 1);
+        // Sin banda: completa la columna del frente del mismo cliente. Con banda 2: la usa aunque haya otra opción.
+        $this->getJson("/api/materia-prima/lotes/{$b['id']}/sugerencia-ubicacion")->assertOk()
+            ->assertJsonPath('data.columnas.0.posicion_id', $this->columna(1, 3));
+        $this->getJson("/api/materia-prima/lotes/{$b['id']}/sugerencia-ubicacion?banda=2")->assertOk()
+            ->assertJsonPath('data.columnas', [['posicion_id' => $this->columna(2, 1), 'banda' => 2, 'posicion' => 1, 'bins' => 4]]);
+    }
+
     private function lote(string $sufijo, int $bins, Cliente $cliente): array
     {
         return $this->loteMpEnCamara($sufijo, ['cantidad_envases_primarios' => $bins], $cliente, $this->camara)['lote'];
