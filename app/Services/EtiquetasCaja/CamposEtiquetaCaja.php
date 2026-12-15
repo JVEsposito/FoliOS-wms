@@ -26,6 +26,12 @@ final class CamposEtiquetaCaja
         'cse' => 'CSE exportador', 'exportador' => 'Exportador', 'origen' => 'Texto de origen', 'codigo' => 'Código (barras y DataMatrix)',
     ];
 
+    /** @return array<string, string> solo los campos fijos de una plantilla */
+    public static function completarPlantilla(array $valores): array
+    {
+        return array_intersect_key(self::completar($valores), array_flip(self::CAMPOS_PLANTILLA));
+    }
+
     /** @return array<string, string> todas las claves, vacías si no vienen */
     public static function completar(array $campos): array
     {

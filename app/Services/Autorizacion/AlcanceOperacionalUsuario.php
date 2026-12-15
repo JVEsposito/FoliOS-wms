@@ -1681,6 +1681,7 @@ class AlcanceOperacionalUsuario
             'puede_rechazar_pallets' => $this->puedeRechazarPallets($usuario),
             'puede_consultar_validaciones_pallet' => $this->puedeConsultarValidacionesPallet($usuario),
             'puede_imprimir_etiquetas_pt' => $this->puedeImprimirEtiquetasPt($usuario),
+            'puede_gestionar_plantillas_etiqueta_caja' => $this->puedeGestionarPlantillasEtiquetaCaja($usuario),
             'puede_registrar_repaletizajes' => $this->puedeRegistrarRepaletizajes($usuario),
             'puede_anular_repaletizajes' => $this->puedeAnularRepaletizajes($usuario),
             'puede_consultar_repaletizajes' => $this->puedeConsultarRepaletizajes($usuario),

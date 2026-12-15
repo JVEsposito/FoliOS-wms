@@ -274,6 +274,79 @@ class EtiquetasCajaApiTest extends TestCase
         $this->assertSame($supervisor->id, $this->plantilla->actualizado_por_user_id);
     }
 
+    public function test_flujo_completo_borrador_imprimir_y_descargar_zpl(): void
+    {
+        $this->sesion()->getJson('/api/etiquetas-caja/plantillas')->assertOk()
+            ->assertJsonPath('data.0.codigo', 'CAJA-EXPORTACION')->assertJsonPath('campos.0.clave', 'especie');
+        $this->sesion()->getJson('/api/etiquetas-caja/folios?folio=700006795')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->folio->id);
+        $borrador = $this->sesion()->getJson("/api/etiquetas-caja/folios/{$this->folio->id}/borrador?plantilla_id={$this->plantilla->id}")
+            ->assertOk()->assertJsonPath('data.lineas.0.campos.ggn', '4052852763714')->json('data');
+        $lineas = array_map(fn (array $l): array => ['indice' => $l['indice'], 'cantidad' => 2, 'campos' => $l['campos']], $borrador['lineas']);
+        $lineas[0]['campos']['ggn'] = '1234567890123';
+        $pedido = ['operacion_id' => (string) Str::uuid(), 'folio_id' => $this->folio->id, 'version' => $borrador['version'],
+            'plantilla_id' => $this->plantilla->id, 'perfil_id' => $this->perfil->id, 'etiquetas' => $lineas];
+
+        $creada = $this->sesion()->postJson('/api/etiquetas-caja/impresiones', $pedido)->assertCreated()
+            ->assertJsonPath('data.total_etiquetas', 4)->assertJsonPath('data.etiquetas.0.corregidos', ['ggn']);
+        $this->assertStringContainsString('GGN: 1234567890123', $creada->json('zpl'));
+        $this->sesion()->postJson('/api/etiquetas-caja/impresiones', $pedido)->assertOk()->assertJsonPath('data.id', $creada->json('data.id'));
+
+        $descarga = $this->sesion()->get("/api/etiquetas-caja/impresiones/{$creada->json('data.id')}/zpl")->assertOk();
+        $this->assertSame($creada->json('zpl'), $descarga->getContent());
+        $this->assertStringContainsString('etiquetas-caja-700006795.zpl', (string) $descarga->headers->get('content-disposition'));
+        $this->sesion()->getJson("/api/etiquetas-caja/impresiones?folio_id={$this->folio->id}")->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.usuario', $this->usuario->name);
+    }
+
+    public function test_respuestas_http_de_conflicto_y_validacion(): void
+    {
+        $pedido = $this->pedido();
+        $pedido['version'] = str_repeat('0', 64);
+        $this->sesion()->postJson('/api/etiquetas-caja/impresiones', $pedido)->assertStatus(409)
+            ->assertJsonPath('codigo', 'conflicto_operacional');
+        $pedido = $this->pedido(fn (array &$l) => $l[0]['cantidad'] = 0);
+        $errores = $this->sesion()->postJson('/api/etiquetas-caja/impresiones', $pedido)->assertUnprocessable()->json('errors');
+        $this->assertSame(['La cantidad mínima es 1.'], $errores['etiquetas.0.cantidad']);
+    }
+
+    public function test_permisos_imprimir_y_gestionar_plantillas(): void
+    {
+        $this->getJson('/api/etiquetas-caja/plantillas')->assertUnauthorized();
+        $tarjador = User::factory()->create(['rol' => RolUsuario::Tarjador]);
+        $token = $tarjador->createToken('oficina', ['oficina'])->plainTextToken;
+        $this->sesion($token)->getJson('/api/etiquetas-caja/plantillas')->assertOk();
+        $this->sesion($token)->postJson('/api/etiquetas-caja/impresiones', $this->pedido())->assertCreated();
+        $nueva = ['codigo' => 'LA-AGUADA', 'nombre' => 'La Aguada caja', 'valores' => ['cse' => '118414']];
+        $this->sesion($token)->postJson('/api/etiquetas-caja/plantillas', $nueva)->assertForbidden();
+        $sinPermiso = User::factory()->create(['rol' => RolUsuario::OperadorRomana])->createToken('oficina', ['oficina'])->plainTextToken;
+        $this->sesion($sinPermiso)->getJson('/api/etiquetas-caja/plantillas')->assertForbidden();
+
+        $creada = $this->sesion()->postJson('/api/etiquetas-caja/plantillas', $nueva)->assertCreated()
+            ->assertJsonPath('data.valores.cse', '118414')->json('data');
+        $this->sesion()->putJson("/api/etiquetas-caja/plantillas/{$creada['id']}", [...$nueva, 'valores' => ['cse' => '1', 'calibre' => 'X']])
+            ->assertUnprocessable()->assertJsonValidationErrors('valores');
+        $this->sesion()->putJson("/api/etiquetas-caja/plantillas/{$creada['id']}", [...$nueva, 'nombre' => 'Otra', 'activo' => false])
+            ->assertOk()->assertJsonPath('data.activo', false);
+        $this->sesion()->getJson('/api/acceso-oficina')->assertOk()->assertJsonPath('usuario.puede_gestionar_plantillas_etiqueta_caja', true);
+    }
+
+    public function test_busqueda_de_folio_excluye_despachados(): void
+    {
+        $this->folio->update(['estado_operacional' => 'despachado']);
+
+        $this->sesion()->getJson('/api/etiquetas-caja/folios?folio=700006795')->assertOk()->assertJsonCount(0, 'data');
+        $this->sesion()->getJson("/api/etiquetas-caja/folios/{$this->folio->id}/borrador?plantilla_id={$this->plantilla->id}")
+            ->assertUnprocessable();
+    }
+
+    private function sesion(?string $token = null): self
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withToken($token ?? $this->usuario->createToken('oficina', ['oficina'])->plainTextToken);
+    }
+
     /** Pedido de impresión armado desde el borrador; $cambio recibe las etiquetas por referencia. */
     private function pedido(?callable $cambio = null): array
     {
