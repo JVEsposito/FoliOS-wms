@@ -8,6 +8,7 @@ use App\Enums\TipoRecepcionRomana;
 use App\Models\RecepcionRomana;
 use App\Services\Documentos\DocumentoPdfPlanta;
 use App\Services\Documentos\ServicioFormatosRegistro;
+use App\Services\Envases\CompradorEnvases;
 use App\Services\Jornadas\CalendarioOperativo;
 use Carbon\CarbonImmutable;
 
@@ -40,7 +41,9 @@ class GeneradorAvisoReciboPdf
                 default => 'Fruta con envases',
             },
             $recepcion->datosDevolucion() !== null
-                ? 'Devolución CSG '.($recepcion->datosDevolucion()['productor']['codigo'] ?? '')
+                ? ($recepcion->esDevolucionComprador()
+                    ? 'Devolución de comprador · '.$recepcion->devolucion_comprador_nombre.' · RUT '.CompradorEnvases::formatear($recepcion->devolucion_comprador_rut)
+                    : 'Devolución CSG '.($recepcion->datosDevolucion()['productor']['codigo'] ?? ''))
                 : ucfirst($recepcion->concepto_envases?->value ?? $recepcion->tipo_servicio?->value ?? ''),
             $recepcion->guiasRecepcion->count() > 1
                 ? $recepcion->guiasRecepcion->map(fn ($guia) => $guia->numero_guia_despacho.': '.collect($guia->envases)->map(fn ($e) => $e['cantidad'].' '.TipoEnvaseRomana::from($e['tipo_envase'])->etiqueta())->implode(' · '))->implode(' / ')

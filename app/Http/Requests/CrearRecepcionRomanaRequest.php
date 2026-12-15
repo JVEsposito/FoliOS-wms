@@ -29,6 +29,7 @@ class CrearRecepcionRomanaRequest extends FormRequest
     {
         $esSoloEnvases = $this->input('tipo_recepcion') === TipoRecepcionRomana::SoloEnvases->value;
         $esDevolucion = $esSoloEnvases && $this->input('concepto_envases') === ConceptoEnvasesRomana::Devolucion->value;
+        $esComprador = $esDevolucion && $this->input('devolucion_origen') === 'comprador';
         $requierePesoBruto = $this->input('tipo_recepcion') === TipoRecepcionRomana::FrutaConEnvases->value;
 
         return [
@@ -53,9 +54,13 @@ class CrearRecepcionRomanaRequest extends FormRequest
                 Rule::enum(ConceptoEnvasesRomana::class),
             ],
             // Devolución: el productor CSG al que se abonan los envases y, si se conoce, la guía de salida devuelta.
+            'devolucion_origen' => ['nullable', Rule::in(['productor', 'comprador'])],
+            // Comprador de fruta comercial sin CSG: se identifica por RUT y razón social.
+            'devolucion_comprador_rut' => ['nullable', Rule::requiredIf($esComprador), new RutChileno('Ingresa un RUT de comprador válido.')],
+            'devolucion_comprador_nombre' => ['nullable', Rule::requiredIf($esComprador), 'string', 'min:3', 'max:150'],
             'devolucion_productor_csg_id' => [
                 'nullable',
-                Rule::requiredIf($esDevolucion),
+                Rule::requiredIf($esDevolucion && ! $esComprador),
                 'uuid',
                 Rule::exists('productores_csg', 'id'),
             ],
@@ -123,6 +128,11 @@ class CrearRecepcionRomanaRequest extends FormRequest
             'fecha_ingreso.before_or_equal' => 'La fecha de ingreso de los envases no puede ser futura.',
             'concepto_envases.required' => 'Indica si los envases ingresan por compra, arriendo o devolución de un productor.',
             'devolucion_productor_csg_id.required' => 'Selecciona el productor CSG que devuelve los envases.',
+            'devolucion_origen.in' => 'Indica si devuelve un productor CSG o un comprador sin CSG.',
+            'devolucion_comprador_rut.required' => 'Ingresa el RUT del comprador que devuelve los envases.',
+            'devolucion_comprador_nombre.required' => 'Ingresa la razón social del comprador.',
+            'devolucion_comprador_nombre.min' => 'La razón social del comprador debe tener al menos 3 caracteres.',
+            'devolucion_comprador_nombre.max' => 'La razón social del comprador admite hasta 150 caracteres.',
             'devolucion_productor_csg_id.exists' => 'El productor CSG seleccionado no existe.',
             'devolucion_guia_salida.max' => 'La guía de salida devuelta admite hasta 80 caracteres.',
             'hora_ingreso.date_format' => 'Indica la hora del reingreso en formato HH:MM.',
@@ -223,8 +233,14 @@ class CrearRecepcionRomanaRequest extends FormRequest
         $esDevolucion = $tipoRecepcion === TipoRecepcionRomana::SoloEnvases->value
             && $this->input('concepto_envases') === ConceptoEnvasesRomana::Devolucion->value;
         $guiaDevuelta = mb_strtoupper(trim((string) $this->input('devolucion_guia_salida')));
+        $esComprador = $esDevolucion && $this->input('devolucion_origen') === 'comprador';
+        $nombreComprador = mb_strtoupper(preg_replace('/\s+/u', ' ', trim((string) $this->input('devolucion_comprador_nombre'))) ?? '');
         $this->merge([
-            'devolucion_productor_csg_id' => $esDevolucion ? $this->input('devolucion_productor_csg_id') : null,
+            // Sin origen se asume productor: así se conserva el contrato anterior.
+            'devolucion_origen' => $esDevolucion ? ($this->input('devolucion_origen') ?: 'productor') : null,
+            'devolucion_productor_csg_id' => $esDevolucion && ! $esComprador ? $this->input('devolucion_productor_csg_id') : null,
+            'devolucion_comprador_rut' => $esComprador && filled($this->input('devolucion_comprador_rut')) ? $this->normalizarRut($this->input('devolucion_comprador_rut')) : null,
+            'devolucion_comprador_nombre' => $esComprador && $nombreComprador !== '' ? $nombreComprador : null,
             'devolucion_guia_salida' => $esDevolucion && $guiaDevuelta !== '' ? $guiaDevuelta : null,
             'hora_ingreso' => $esDevolucion && filled($this->input('hora_ingreso')) ? trim((string) $this->input('hora_ingreso')) : null,
             'concepto_envases' => $tipoRecepcion === TipoRecepcionRomana::SoloEnvases->value

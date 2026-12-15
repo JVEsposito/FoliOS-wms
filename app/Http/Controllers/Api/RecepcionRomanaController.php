@@ -98,10 +98,14 @@ class RecepcionRomanaController extends Controller
                 ],
                 ['codigo' => TipoRecepcionRomana::SoloEnvases->value, 'nombre' => 'Solo envases'],
             ],
-            'conceptos_envases' => array_map(
-                fn (ConceptoEnvasesRomana $concepto): array => ['codigo' => $concepto->value, 'nombre' => $concepto->etiqueta()],
-                ConceptoEnvasesRomana::cases(),
-            ),
+            // La devolución de un comprador sin CSG es una opción de pantalla: se envía como devolución con origen comprador.
+            'conceptos_envases' => [
+                ...array_map(fn (ConceptoEnvasesRomana $concepto): array => ['codigo' => $concepto->value, 'nombre' => $concepto->etiqueta(),
+                    'concepto' => $concepto->value, 'origen' => $concepto === ConceptoEnvasesRomana::Devolucion ? 'productor' : null],
+                    ConceptoEnvasesRomana::cases()),
+                ['codigo' => 'devolucion_comprador', 'nombre' => 'Devolución de envases de comprador de fruta comercial (sin CSG)',
+                    'concepto' => ConceptoEnvasesRomana::Devolucion->value, 'origen' => 'comprador'],
+            ],
             'tipos_envase' => TipoEnvaseRomana::catalogo(),
             'taras_romana' => app(ServicioTarasRomana::class)->vigentes(),
             'puede_configurar_taras_romana' => Gate::allows('configurar-taras-romana'),

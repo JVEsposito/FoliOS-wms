@@ -13,6 +13,7 @@ use App\Enums\TipoServicioRomana;
 use App\Models\Concerns\ImpideEliminacionFisica;
 use App\Models\Concerns\TemporadaPorColumna;
 use App\Models\Contracts\PerteneceATemporada;
+use App\Services\Envases\CompradorEnvases;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -78,6 +79,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'formato_registro_localidad',
     'devolucion_productor_csg_id',
     'devolucion_productor_snapshot',
+    'devolucion_comprador_rut',
+    'devolucion_comprador_nombre',
     'salida_productor_snapshot',
     'devolucion_guia_salida',
 ])]
@@ -130,6 +133,12 @@ class RecepcionRomana extends Model implements PerteneceATemporada
             && $this->concepto_envases === ConceptoEnvasesRomana::Devolucion;
     }
 
+    /** Devolución de un comprador de fruta comercial sin CSG: abona la cuenta del cliente igual que la de un productor. */
+    public function esDevolucionComprador(): bool
+    {
+        return $this->esDevolucionEnvases() && $this->devolucion_comprador_rut !== null;
+    }
+
     public function devolucionProductor(): BelongsTo
     {
         return $this->belongsTo(ProductorCsg::class, 'devolucion_productor_csg_id');
@@ -138,10 +147,20 @@ class RecepcionRomana extends Model implements PerteneceATemporada
     /**
      * Productor y guía devuelta que acompañan a cada ingreso de la devolución en la cuenta corriente.
      *
-     * @return array{productor: array{id: string, codigo: string, nombre: string}, guia_salida: ?string}|null
+     * Un comprador sin CSG se entrega con la misma forma que un productor (código «RUT …», ver CompradorEnvases),
+     * para que la cuenta corriente lo agrupe y atribuya igual, más sus datos en «comprador».
+     *
+     * @return array{productor: array{id: ?string, codigo: string, nombre: string}, comprador?: array{rut: string, nombre: string}, guia_salida: ?string}|null
      */
     public function datosDevolucion(): ?array
     {
+        if ($this->esDevolucionComprador()) {
+            return [
+                'productor' => ['id' => null, 'codigo' => CompradorEnvases::codigo($this->devolucion_comprador_rut), 'nombre' => $this->devolucion_comprador_nombre],
+                'comprador' => ['rut' => $this->devolucion_comprador_rut, 'nombre' => $this->devolucion_comprador_nombre],
+                'guia_salida' => $this->devolucion_guia_salida,
+            ];
+        }
         if (! $this->esDevolucionEnvases() || $this->devolucion_productor_csg_id === null) {
             return null;
         }

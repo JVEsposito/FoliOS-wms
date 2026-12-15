@@ -20,6 +20,7 @@ use App\Models\RecepcionRomana;
 use App\Models\Temporada;
 use App\Models\User;
 use App\Services\Documentos\ServicioFormatosRegistro;
+use App\Services\Envases\CompradorEnvases;
 use App\Services\Envases\DocumentoSalidaEnvases;
 use App\Services\Envases\ServicioDevolucionEnvases;
 use App\Services\Envases\ServicioPrestamoInternoEnvases;
@@ -1698,7 +1699,15 @@ class ServicioRecepcionRomana
             'tara_unitaria_envase' => $esPesajeEnvases ? $taraPesaje : null,
             'observacion' => $datos['observacion'] ?? null,
             // Solo en devoluciones, para conservar el hash de las solicitudes anteriores.
-            ...($esDevolucion ? [
+            ...($esDevolucion && ($datos['devolucion_origen'] ?? null) === 'comprador' ? [
+                // Comprador sin CSG: claves propias, para no alterar el hash de las devoluciones de productor.
+                'devolucion_origen' => 'comprador',
+                'devolucion_comprador_rut' => $datos['devolucion_comprador_rut'] ?? null,
+                'devolucion_comprador_nombre' => $datos['devolucion_comprador_nombre'] ?? null,
+                'devolucion_guia_salida' => $datos['devolucion_guia_salida'] ?? null,
+                ...(! empty($datos['hora_ingreso']) ? ['hora_ingreso' => $datos['hora_ingreso']] : []),
+            ] : []),
+            ...($esDevolucion && ($datos['devolucion_origen'] ?? null) !== 'comprador' ? [
                 'devolucion_productor_csg_id' => $datos['devolucion_productor_csg_id'] ?? null,
                 'devolucion_guia_salida' => $datos['devolucion_guia_salida'] ?? null,
                 ...(! empty($datos['hora_ingreso']) ? ['hora_ingreso' => $datos['hora_ingreso']] : []),
@@ -1710,12 +1719,24 @@ class ServicioRecepcionRomana
      * Columnas de devolución de la recepción: el productor debe estar asociado y activo para el cliente.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{devolucion_productor_csg_id: ?string, devolucion_productor_snapshot: ?array, devolucion_guia_salida: ?string}
+     *                                         Un comprador sin CSG se guarda por RUT (normalizado y validado) y razón social; cada origen limpia las columnas del otro.
+     * @return array{devolucion_productor_csg_id: ?string, devolucion_productor_snapshot: ?array, devolucion_guia_salida: ?string, devolucion_comprador_rut: ?string, devolucion_comprador_nombre: ?string}
      */
     private function datosDevolucion(array $payload, Cliente $cliente): array
     {
+        $vacio = ['devolucion_productor_csg_id' => null, 'devolucion_productor_snapshot' => null, 'devolucion_guia_salida' => null,
+            'devolucion_comprador_rut' => null, 'devolucion_comprador_nombre' => null];
+        if (array_key_exists('devolucion_comprador_rut', $payload)) {
+            $rut = CompradorEnvases::normalizarRut($payload['devolucion_comprador_rut']);
+            if ($rut === null || trim((string) ($payload['devolucion_comprador_nombre'] ?? '')) === '') {
+                throw ValidationException::withMessages(['devolucion_comprador_rut' => 'Ingresa el RUT y la razón social del comprador.']);
+            }
+
+            return [...$vacio, 'devolucion_comprador_rut' => $rut, 'devolucion_comprador_nombre' => $payload['devolucion_comprador_nombre'],
+                'devolucion_guia_salida' => $payload['devolucion_guia_salida'] ?? null];
+        }
         if (! array_key_exists('devolucion_productor_csg_id', $payload)) {
-            return ['devolucion_productor_csg_id' => null, 'devolucion_productor_snapshot' => null, 'devolucion_guia_salida' => null];
+            return $vacio;
         }
         $productor = $cliente->productoresCsg()->wherePivot('activo', true)->find($payload['devolucion_productor_csg_id']);
         if ($productor === null) {
@@ -1724,17 +1745,17 @@ class ServicioRecepcionRomana
             ]);
         }
 
-        return [
+        return [...$vacio,
             'devolucion_productor_csg_id' => $productor->id,
             'devolucion_productor_snapshot' => ['codigo' => $productor->codigo, 'nombre' => $productor->razon_social],
             'devolucion_guia_salida' => $payload['devolucion_guia_salida'],
         ];
     }
 
-    /** @param  array{devolucion_productor_csg_id: ?string, devolucion_guia_salida: ?string}  $devolucion */
+    /** @param  array{devolucion_productor_csg_id: ?string, devolucion_comprador_rut: ?string, devolucion_guia_salida: ?string}  $devolucion */
     private function asegurarCronologiaDevolucion(array $devolucion, Cliente $cliente, Temporada $temporada, CarbonImmutable $ingresoAt): void
     {
-        if ($devolucion['devolucion_productor_csg_id'] === null) {
+        if ($devolucion['devolucion_productor_csg_id'] === null && $devolucion['devolucion_comprador_rut'] === null) {
             return;
         }
         app(ServicioDevolucionEnvases::class)->asegurarPosteriorASalida(

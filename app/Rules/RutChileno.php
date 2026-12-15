@@ -7,11 +7,13 @@ use Illuminate\Contracts\Validation\ValidationRule;
 
 class RutChileno implements ValidationRule
 {
+    public function __construct(private readonly string $mensaje = 'Ingresa un RUT de conductor válido.') {}
+
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $rut = strtoupper(preg_replace('/[^0-9K]/i', '', (string) $value) ?? '');
         if (strlen($rut) < 2) {
-            $fail('Ingresa un RUT de conductor válido.');
+            $fail($this->mensaje);
 
             return;
         }
@@ -19,7 +21,7 @@ class RutChileno implements ValidationRule
         $cuerpo = substr($rut, 0, -1);
         $digito = substr($rut, -1);
         if (! ctype_digit($cuerpo)) {
-            $fail('Ingresa un RUT de conductor válido.');
+            $fail($this->mensaje);
 
             return;
         }
@@ -39,7 +41,7 @@ class RutChileno implements ValidationRule
         };
 
         if ($digito !== $esperado) {
-            $fail('Ingresa un RUT de conductor válido.');
+            $fail($this->mensaje);
         }
     }
 }
