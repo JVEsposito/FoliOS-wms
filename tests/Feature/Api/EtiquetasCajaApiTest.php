@@ -3,18 +3,24 @@
 namespace Tests\Feature\Api;
 
 use App\Enums\RolUsuario;
+use App\Exceptions\ConflictoOperacion;
+use App\Exceptions\OperacionNoAutorizada;
 use App\Models\ClienteValidacion;
 use App\Models\EnvaseValidacion;
 use App\Models\EspecieValidacion;
 use App\Models\Folio;
+use App\Models\ImpresionEtiquetaCaja;
+use App\Models\PerfilImpresionEtiqueta;
 use App\Models\PlantillaEtiquetaCaja;
 use App\Models\Temporada;
 use App\Models\User;
 use App\Services\EtiquetasCaja\ServicioCamposEtiquetaCaja;
+use App\Services\EtiquetasCaja\ServicioImpresionEtiquetaCaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class EtiquetasCajaApiTest extends TestCase
@@ -29,6 +35,8 @@ class EtiquetasCajaApiTest extends TestCase
 
     private PlantillaEtiquetaCaja $plantilla;
 
+    private PerfilImpresionEtiqueta $perfil;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -37,6 +45,8 @@ class EtiquetasCajaApiTest extends TestCase
         $this->plantilla = PlantillaEtiquetaCaja::query()->where('codigo', 'CAJA-EXPORTACION')->firstOrFail();
         $this->plantilla->update(['valores' => [...$this->plantilla->valores, 'csp' => '3176555', 'comuna_planta' => 'Rengo',
             'provincia_planta' => 'Cachapoal', 'cse' => '118414', 'exportador' => 'Frutos La Aguada S.A', 'marca' => 'PLANTILLA']]);
+        $this->perfil = PerfilImpresionEtiqueta::create(['codigo' => 'ZEBRA-100X50', 'nombre' => 'Zebra 100 × 50', 'fabricante' => 'Zebra',
+            'lenguaje' => 'zpl', 'dpi' => 203, 'ancho_mm' => 100, 'alto_mm' => 50, 'orientacion' => 'horizontal', 'activo' => true]);
         $cliente = ClienteValidacion::create(['temporada_id' => $this->temporada->id, 'nombre' => 'LA AGUADA', 'activo' => true]);
         $especie = EspecieValidacion::create(['temporada_id' => $this->temporada->id, 'nombre' => 'Cereza', 'activo' => true]);
         $envase = EnvaseValidacion::create(['especie_validacion_id' => $especie->id, 'cliente_validacion_id' => $cliente->id,
@@ -134,6 +144,147 @@ class EtiquetasCajaApiTest extends TestCase
         $this->assertSame('caja_exportacion', $plantilla->diseno);
         $this->assertSame('PRODUCE OF CHILE / PRODUCTO DE CHILE', $plantilla->valores['origen']);
         $this->assertSame('CHERRIES/CEREZAS', $plantilla->valores['especie']);
+    }
+
+    public function test_imprime_con_campos_corregidos_y_guarda_originales(): void
+    {
+        $datos = $this->pedido(function (array &$lineas): void {
+            $lineas[0]['campos']['ggn'] = '1111111111111';
+            $lineas[0]['campos']['calibre'] = 'XL';
+            $lineas[0]['cantidad'] = 3;
+            $lineas[1]['cantidad'] = 2;
+        });
+        $antes = $this->folio->refresh()->datos_externos;
+
+        [$impresion, $zpl, $creada] = app(ServicioImpresionEtiquetaCaja::class)->generar($datos, $this->usuario);
+
+        $this->assertTrue($creada);
+        $this->assertSame(5, $impresion->total_etiquetas);
+        $this->assertSame(['calibre', 'ggn'], $impresion->etiquetas[0]['corregidos']);
+        $this->assertSame('4052852763714', $impresion->etiquetas[0]['originales']['ggn']);
+        $this->assertSame('1111111111111', $impresion->etiquetas[0]['campos']['ggn']);
+        $this->assertSame([], $impresion->etiquetas[1]['corregidos']);
+        $this->assertSame(2, substr_count($zpl, '^XA'));
+        $this->assertStringContainsString('GGN: 1111111111111', $zpl);
+        $this->assertStringContainsString('^PQ3', $zpl);
+        $this->assertStringContainsString('^PQ2', $zpl);
+        $this->assertSame($antes, $this->folio->refresh()->datos_externos);
+        $this->assertSame('ZEBRA-100X50', $impresion->perfil_snapshot['codigo']);
+    }
+
+    public function test_reintento_mismo_uuid_no_duplica(): void
+    {
+        $datos = $this->pedido();
+        $servicio = app(ServicioImpresionEtiquetaCaja::class);
+        [$primera, $zpl] = $servicio->generar($datos, $this->usuario);
+
+        [$segunda, $otroZpl, $creada] = $servicio->generar($datos, $this->usuario);
+
+        $this->assertFalse($creada);
+        $this->assertSame($primera->id, $segunda->id);
+        $this->assertSame($zpl, $otroZpl);
+        $this->assertSame(1, ImpresionEtiquetaCaja::query()->count());
+    }
+
+    public function test_mismo_uuid_otro_contenido_es_conflicto(): void
+    {
+        $datos = $this->pedido();
+        app(ServicioImpresionEtiquetaCaja::class)->generar($datos, $this->usuario);
+        $datos['etiquetas'][0]['cantidad'] = 9;
+
+        $this->expectException(ConflictoOperacion::class);
+        app(ServicioImpresionEtiquetaCaja::class)->generar($datos, $this->usuario);
+    }
+
+    public function test_reimpresion_exige_motivo(): void
+    {
+        $servicio = app(ServicioImpresionEtiquetaCaja::class);
+        $servicio->generar($this->pedido(fn (array &$l) => $l = [$l[0]]), $this->usuario);
+        // Otra línea del mismo folio no es reimpresión.
+        $servicio->generar($this->pedido(fn (array &$l) => $l = [$l[1]]), $this->usuario);
+
+        try {
+            $servicio->generar($this->pedido(fn (array &$l) => $l = [$l[0]]), $this->usuario);
+            $this->fail('Debía exigir motivo de reimpresión.');
+        } catch (ValidationException $error) {
+            $this->assertArrayHasKey('motivo_reimpresion', $error->errors());
+        }
+        [$reimpresion] = $servicio->generar([...$this->pedido(fn (array &$l) => $l = [$l[0]]), 'motivo_reimpresion' => 'Caja dañada en reembalaje'], $this->usuario);
+        $this->assertSame('Caja dañada en reembalaje', $reimpresion->motivo_reimpresion);
+    }
+
+    public function test_folio_cambiado_responde_conflicto_y_no_guarda(): void
+    {
+        $datos = $this->pedido();
+        $externos = $this->folio->datos_externos;
+        $externos['composicion'][0]['cantidad_cajas'] = 59;
+        $this->folio->update(['datos_externos' => $externos]);
+
+        try {
+            app(ServicioImpresionEtiquetaCaja::class)->generar($datos, $this->usuario);
+            $this->fail('Debía rechazar un folio cambiado.');
+        } catch (ConflictoOperacion $error) {
+            $this->assertStringContainsString('El folio cambió', $error->getMessage());
+        }
+        $this->assertSame(0, ImpresionEtiquetaCaja::query()->count());
+    }
+
+    public function test_rechaza_cantidad_fuera_de_rango_codigo_no_ascii_y_claves_desconocidas(): void
+    {
+        $casos = [
+            'etiquetas.0.cantidad' => fn (array &$l) => $l[0]['cantidad'] = 501,
+            'etiquetas.0.campos.codigo' => fn (array &$l) => $l[0]['campos']['codigo'] = 'FOLIO-Ñ',
+            'etiquetas.0.campos' => fn (array &$l) => $l[0]['campos']['inventado'] = 'x',
+            'etiquetas.1.campos.ggn' => fn (array &$l) => $l[1]['campos']['ggn'] = str_repeat('9', 81),
+            'etiquetas' => fn (array &$l) => $l = [[...$l[0], 'cantidad' => 500], [...$l[1], 'cantidad' => 500], [...$l[0], 'cantidad' => 1]],
+        ];
+        foreach ($casos as $clave => $cambio) {
+            try {
+                app(ServicioImpresionEtiquetaCaja::class)->generar($this->pedido($cambio), $this->usuario);
+                $this->fail("Debía rechazar {$clave}.");
+            } catch (ValidationException $error) {
+                $this->assertArrayHasKey($clave, $error->errors(), json_encode($error->errors()));
+            }
+        }
+        $this->assertSame(0, ImpresionEtiquetaCaja::query()->count());
+    }
+
+    public function test_guardar_valores_plantilla_solo_supervisor(): void
+    {
+        $cambio = function (array &$l): void {
+            $l[0]['campos']['hora'] = '23:38';
+            $l[0]['campos']['cse'] = '999999';
+            $l[0]['campos']['calibre'] = 'XL';
+        };
+        $tarjador = User::factory()->create(['rol' => RolUsuario::Tarjador]);
+        try {
+            app(ServicioImpresionEtiquetaCaja::class)->generar([...$this->pedido($cambio), 'guardar_valores_plantilla' => true], $tarjador);
+            $this->fail('Un tarjador no puede cambiar la plantilla.');
+        } catch (OperacionNoAutorizada) {
+            $this->assertSame('118414', $this->plantilla->refresh()->valores['cse']);
+        }
+
+        $supervisor = User::factory()->create(['rol' => RolUsuario::SupervisorFrio]);
+        app(ServicioImpresionEtiquetaCaja::class)->generar([...$this->pedido($cambio), 'guardar_valores_plantilla' => true], $supervisor);
+
+        $valores = $this->plantilla->refresh()->valores;
+        $this->assertSame('23:38', $valores['hora']);
+        $this->assertSame('999999', $valores['cse']);
+        $this->assertArrayNotHasKey('calibre', $valores);
+        $this->assertSame($supervisor->id, $this->plantilla->actualizado_por_user_id);
+    }
+
+    /** Pedido de impresión armado desde el borrador; $cambio recibe las etiquetas por referencia. */
+    private function pedido(?callable $cambio = null): array
+    {
+        $borrador = app(ServicioCamposEtiquetaCaja::class)->borrador($this->folio->refresh(), $this->plantilla->refresh());
+        $lineas = array_map(fn (array $l): array => ['indice' => $l['indice'], 'cantidad' => $l['cantidad'], 'campos' => $l['campos']], $borrador['lineas']);
+        if ($cambio) {
+            $cambio($lineas);
+        }
+
+        return ['operacion_id' => (string) Str::uuid(), 'folio_id' => $this->folio->id, 'version' => $borrador['version'],
+            'plantilla_id' => $this->plantilla->id, 'perfil_id' => $this->perfil->id, 'etiquetas' => $lineas];
     }
 
     private function filaLote(string $id, string $numero, string $ggn, string $temporadaId): array

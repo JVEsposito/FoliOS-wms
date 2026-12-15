@@ -1035,6 +1035,14 @@ class AlcanceOperacionalUsuario
         return $this->puedeConsultarValidacionesPallet($usuario) || $this->puedeConsultarRepaletizajes($usuario);
     }
 
+    /** Valores por defecto de las plantillas de etiqueta de caja: administración y supervisión de frío. */
+    public function puedeGestionarPlantillasEtiquetaCaja(User $usuario): bool
+    {
+        return $usuario->activo
+            && in_array($usuario->rol, [RolUsuario::Administrador, RolUsuario::SupervisorFrio], true)
+            && $this->puedeImprimirEtiquetasPt($usuario);
+    }
+
     public function puedeGestionarConciliacionesValidacion(User $usuario): bool
     {
         $usuario->loadMissing('perfilAcceso');
