@@ -49,6 +49,10 @@ class ServicioImpresionEtiquetaCaja
 
         return DB::transaction(function () use ($datos, $hash, $usuario, $dispositivoId, $guardar): array {
             $folio = Folio::query()->lockForUpdate()->find($datos['folio_id']);
+            // Un reintento simultáneo con el mismo UUID esperó este bloqueo: devuelve lo ya creado.
+            if ($previa = ImpresionEtiquetaCaja::query()->where('operacion_id', $datos['operacion_id'])->first()) {
+                return $this->repetir($previa, $hash);
+            }
             if (! $folio || ! $this->etiquetasPt->consulta()->whereKey($folio->id)->exists()) {
                 throw new DomainException('El folio no está disponible para etiquetar.');
             }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Folio;
 use App\Models\ImpresionEtiquetaCaja;
+use App\Models\PersonalAccessToken;
 use App\Models\PlantillaEtiquetaCaja;
 use App\Services\EtiquetasCaja\CamposEtiquetaCaja;
 use App\Services\EtiquetasCaja\ServicioCamposEtiquetaCaja;
@@ -77,7 +78,7 @@ class EtiquetaCajaController extends Controller
 
     public function imprimir(Request $request, ServicioImpresionEtiquetaCaja $servicio): JsonResponse
     {
-        [$impresion, $zpl, $creada] = $servicio->generar($request->all(), $request->user(), $request->header('X-Dispositivo-Id') ?: null);
+        [$impresion, $zpl, $creada] = $servicio->generar($request->all(), $request->user(), $this->dispositivoId($request));
 
         return response()->json(['data' => $this->impresion($impresion->load(['usuario', 'folio'])), 'zpl' => $zpl], $creada ? 201 : 200);
     }
@@ -100,6 +101,14 @@ class EtiquetaCajaController extends Controller
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"etiquetas-caja-{$numero}.zpl\"",
         ]);
+    }
+
+    /** El dispositivo viene del token de la tablet, nunca de un dato que envíe el cliente. */
+    private function dispositivoId(Request $request): ?string
+    {
+        $token = $request->user()?->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken ? $token->dispositivo_id : null;
     }
 
     private function validarPlantilla(Request $request, ?PlantillaEtiquetaCaja $plantilla = null): array

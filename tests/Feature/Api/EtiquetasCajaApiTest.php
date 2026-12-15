@@ -299,6 +299,14 @@ class EtiquetasCajaApiTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.usuario', $this->usuario->name);
     }
 
+    public function test_dispositivo_sale_del_token_y_no_de_un_encabezado(): void
+    {
+        $this->sesion()->withHeader('X-Dispositivo-Id', (string) Str::uuid())
+            ->postJson('/api/etiquetas-caja/impresiones', $this->pedido())->assertCreated();
+
+        $this->assertNull(ImpresionEtiquetaCaja::query()->sole()->dispositivo_id);
+    }
+
     public function test_respuestas_http_de_conflicto_y_validacion(): void
     {
         $pedido = $this->pedido();
