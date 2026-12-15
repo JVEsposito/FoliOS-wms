@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Route;
 // Etiquetas de caja Zebra/Bixolon desde la composición de un folio PT (docs/MODULO_ETIQUETAS_CAJA.md).
 Route::middleware(['auth:sanctum', 'can:imprimir-etiquetas-pt'])->prefix('etiquetas-caja')->group(function (): void {
     Route::get('/plantillas', [EtiquetaCajaController::class, 'plantillas']);
+    Route::get('/perfiles', [EtiquetaCajaController::class, 'perfiles']);
+    Route::post('/vista-previa', [EtiquetaCajaController::class, 'vistaPrevia']);
     Route::get('/folios', [EtiquetaCajaController::class, 'folios']);
     Route::get('/folios/{folio}/borrador', [EtiquetaCajaController::class, 'borrador'])->whereUuid('folio');
     Route::get('/impresiones', [EtiquetaCajaController::class, 'historial']);

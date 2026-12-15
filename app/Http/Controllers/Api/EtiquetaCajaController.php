@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Folio;
 use App\Models\ImpresionEtiquetaCaja;
+use App\Models\PerfilImpresionEtiqueta;
 use App\Models\PersonalAccessToken;
 use App\Models\PlantillaEtiquetaCaja;
 use App\Services\EtiquetasCaja\CamposEtiquetaCaja;
+use App\Services\EtiquetasCaja\DisenoCajaExportacion;
 use App\Services\EtiquetasCaja\ServicioCamposEtiquetaCaja;
 use App\Services\EtiquetasCaja\ServicioImpresionEtiquetaCaja;
 use App\Services\Temporadas\ServicioTemporadaActiva;
@@ -32,6 +34,33 @@ class EtiquetaCajaController extends Controller
                 'de_plantilla' => in_array($clave, CamposEtiquetaCaja::CAMPOS_PLANTILLA, true),
             ], CamposEtiquetaCaja::CAMPOS),
         ]);
+    }
+
+    /** Perfiles de impresora que entienden ZPL (Zebra, y Bixolon en emulación). */
+    public function perfiles(): JsonResponse
+    {
+        return response()->json(['data' => PerfilImpresionEtiqueta::query()->where('activo', true)->whereIn('lenguaje', ['zpl', 'bpl-z'])
+            ->orderByDesc('predeterminado')->orderBy('nombre')->get()
+            ->map(fn (PerfilImpresionEtiqueta $p): array => [
+                'id' => $p->id, 'codigo' => $p->codigo, 'nombre' => $p->nombre, 'fabricante' => $p->fabricante, 'modelo' => $p->modelo,
+                'lenguaje' => $p->lenguaje, 'dpi' => (int) $p->dpi, 'ancho_mm' => (float) $p->ancho_mm, 'alto_mm' => (float) $p->alto_mm,
+                'orientacion' => $p->orientacion, 'predeterminado' => (bool) $p->predeterminado,
+            ])]);
+    }
+
+    /** Elementos del diseño con los campos editados, para dibujar la vista previa sin imprimir. */
+    public function vistaPrevia(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'diseno' => ['required', Rule::in(['caja_exportacion'])],
+            'campos' => ['present', 'array'],
+            'campos.*' => ['nullable', 'string', 'max:80'],
+        ], ['diseno.in' => 'El diseño no existe.', 'campos.*.max' => 'Cada dato admite hasta 80 caracteres.']);
+        $diseno = new DisenoCajaExportacion;
+
+        return response()->json(['data' => [
+            'ancho_mm' => $diseno::ANCHO_MM, 'alto_mm' => $diseno::ALTO_MM, 'elementos' => $diseno->elementos($datos['campos']),
+        ]]);
     }
 
     public function crearPlantilla(Request $request): JsonResponse
