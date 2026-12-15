@@ -26,11 +26,12 @@ class RegistroRepaletizajeApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_el_tarjador_solo_ve_repaletizaje_en_la_pda_y_registra_la_repa_con_su_turno(): void
+    public function test_el_tarjador_ve_repaletizaje_y_etiquetas_de_caja_en_la_pda_y_registra_la_repa_con_su_turno(): void
     {
         $catalogo = app(CatalogoModulosAcceso::class);
         $this->assertSame(['frigorifico.repaletizaje'], $catalogo->modulosPredeterminados(RolUsuario::Tarjador));
-        $this->assertSame(['repaletizaje'], $catalogo->modulosTabletPredeterminados(RolUsuario::Tarjador));
+        // Quien registra repaletizajes y reembalajes también etiqueta las cajas desde la PDA.
+        $this->assertSame(['repaletizaje', 'etiquetas_caja'], $catalogo->modulosTabletPredeterminados(RolUsuario::Tarjador));
 
         [$token, $tarjador] = $this->acceso(RolUsuario::Tarjador, 'PDA-TARJA-01');
         $temporada = $this->temporada();
