@@ -710,8 +710,11 @@ const RETURN_INCOMES = ['recepcion_arriendo', 'recepcion_compra', 'devolucion_en
 const PROPERTY_NAMES = { cliente: 'Del cliente', propia: 'Propios', arrendada: 'Arrendados' };
 function returnLabel(devolucion) {
     const producer = devolucion?.productor;
+    const guide = devolucion?.guia_salida ? `devuelve guía ${devolucion.guia_salida}` : '';
+    // Comprador de fruta comercial sin CSG: viaja con código «RUT …» (ver CompradorEnvases).
+    if (devolucion?.comprador) return [`Devolución de comprador ${devolucion.comprador.nombre} (RUT ${producer?.codigo?.replace(/^RUT /, '') || devolucion.comprador.rut})`, guide].filter(Boolean).join(' · ');
     if (!producer?.codigo) return 'Devolución sin productor';
-    return ['Devolución CSG ' + producer.codigo, producer.nombre, devolucion.guia_salida ? `devuelve guía ${devolucion.guia_salida}` : ''].filter(Boolean).join(' · ');
+    return ['Devolución CSG ' + producer.codigo, producer.nombre, guide].filter(Boolean).join(' · ');
 }
 // Fecha y hora local de la planta para un campo datetime-local.
 function localDateTime(value) {
