@@ -20,6 +20,7 @@ import { GatehouseScreen } from './src/screens/GatehouseScreen';
 import { FrutaProcesoScreen } from './src/screens/FrutaProcesoScreen';
 import { HidrocoolerMpScreen } from './src/screens/HidrocoolerMpScreen';
 import { CamarasMpScreen } from './src/screens/CamarasMpScreen';
+import { EtiquetasCajaScreen } from './src/screens/EtiquetasCajaScreen';
 import { OperationalWorkspaceScreen } from './src/screens/OperationalWorkspaceScreen';
 import { PrefrioWorkspaceScreen } from './src/screens/PrefrioWorkspaceScreen';
 import { RepalletizingScreen } from './src/screens/RepalletizingScreen';
@@ -178,6 +179,8 @@ export default function App() {
               <HidrocoolerMpScreen auth={auth} baseUrl={api.baseUrl ?? ''} onLogout={() => void logoutPersistentModule()} />
             ) : activeModule === 'camaras_mp' ? (
               <CamarasMpScreen auth={auth} baseUrl={api.baseUrl ?? ''} onLogout={() => void logoutPersistentModule()} />
+            ) : activeModule === 'etiquetas_caja' ? (
+              <EtiquetasCajaScreen auth={auth} baseUrl={api.baseUrl ?? ''} onLogout={() => void logoutPersistentModule()} />
             ) : activeModule === 'recepcion_materiales' ? (
               <MaterialReceptionScreen
                 auth={auth}
@@ -224,6 +227,7 @@ function availableModules(auth: AuthSession): MobileModule[] {
     'fruta_proceso',
     'hidrocooler_mp',
     'camaras_mp',
+    'etiquetas_caja',
     'prefrio',
   ];
 
@@ -249,6 +253,7 @@ const moduleCards: ReadonlyArray<{ id: MobileModule; area: AreaKey; title: strin
   { id: 'fruta_proceso', area: 'materia-prima', title: 'Fruta a proceso', description: 'Entrega bins por viaje desde cámara hacia Packing.' },
   { id: 'hidrocooler_mp', area: 'materia-prima', title: 'Hidrocooler MP', description: 'Opera los ciclos de enfriamiento inicial.' },
   { id: 'camaras_mp', area: 'materia-prima', title: 'Cámaras MP', description: 'Ubica cada lote en el plano de estiba y avisa antes de tapar otro.' },
+  { id: 'etiquetas_caja', area: 'frigorifico', title: 'Etiquetas de caja', description: 'Imprime etiquetas de caja del folio en la Zebra/Bixolon; todo editable.' },
   { id: 'prefrio', area: 'frigorifico', title: 'Prefrío', description: 'Carga folios a túneles y opera cada ciclo térmico.' },
   { id: 'operacion_materiales', area: 'materiales', title: 'Cámara de materiales', description: 'Opera posiciones y movimientos de materiales.' },
   { id: 'recepcion_materiales', area: 'materiales', title: 'Recepción de materiales', description: 'Registra guías, separa bultos y confirma folios.' },

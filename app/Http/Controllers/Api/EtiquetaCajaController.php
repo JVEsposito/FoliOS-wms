@@ -122,6 +122,19 @@ class EtiquetaCajaController extends Controller
         return response()->json(['data' => $impresiones->map(fn (ImpresionEtiquetaCaja $i): array => $this->impresion($i))]);
     }
 
+    /** La tablet informa si el ZPL llegó a la impresora por IP; el historial lo muestra. */
+    public function resultado(Request $request, ImpresionEtiquetaCaja $impresion): JsonResponse
+    {
+        $datos = $request->validate([
+            'resultado' => ['required', Rule::in(['enviado', 'fallido'])],
+            'mensaje' => ['nullable', 'string', 'max:255'],
+        ], ['resultado.in' => 'El resultado debe ser enviado o fallido.']);
+        $impresion->update(['resultado_envio' => $datos['resultado'],
+            'mensaje_envio' => $datos['resultado'] === 'fallido' ? ($datos['mensaje'] ?? null) : null]);
+
+        return response()->json(['data' => $this->impresion($impresion->load(['usuario', 'folio']))]);
+    }
+
     public function zpl(ImpresionEtiquetaCaja $impresion, ServicioImpresionEtiquetaCaja $servicio): Response
     {
         $numero = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $impresion->folio?->numero_folio) ?: 'folio';
@@ -185,7 +198,7 @@ class EtiquetaCajaController extends Controller
                 'indice' => $e['indice'], 'cantidad' => $e['cantidad'], 'campos' => $e['campos'], 'corregidos' => $e['corregidos'],
                 'originales' => array_intersect_key($e['originales'], array_flip($e['corregidos'])),
             ], $i->etiquetas),
-            'resultado_envio' => $i->resultado_envio, 'created_at' => $i->created_at?->toAtomString(),
+            'resultado_envio' => $i->resultado_envio, 'mensaje_envio' => $i->mensaje_envio, 'created_at' => $i->created_at?->toAtomString(),
         ];
     }
 }

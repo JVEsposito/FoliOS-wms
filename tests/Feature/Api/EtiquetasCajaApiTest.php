@@ -14,6 +14,7 @@ use App\Models\PerfilImpresionEtiqueta;
 use App\Models\PlantillaEtiquetaCaja;
 use App\Models\Temporada;
 use App\Models\User;
+use App\Services\Autorizacion\CatalogoModulosAcceso;
 use App\Services\EtiquetasCaja\ServicioCamposEtiquetaCaja;
 use App\Services\EtiquetasCaja\ServicioImpresionEtiquetaCaja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -325,6 +326,29 @@ class EtiquetasCajaApiTest extends TestCase
             ->assertJsonPath('data.ancho_mm', 100)->assertJsonPath('data.alto_mm', 50)->json('data.elementos');
         $this->assertContains('GGN: 1234567890123', array_column($vista, 'valor'));
         $this->sesion($tarjador)->postJson('/api/etiquetas-caja/vista-previa', ['diseno' => 'otro', 'campos' => []])->assertUnprocessable();
+    }
+
+    public function test_la_tablet_ofrece_etiquetas_de_caja_a_quien_imprime_etiquetas_pt(): void
+    {
+        $catalogo = app(CatalogoModulosAcceso::class);
+        $tarjador = User::factory()->create(['rol' => RolUsuario::Tarjador, 'activo' => true]);
+        $romana = User::factory()->create(['rol' => RolUsuario::OperadorRomana, 'activo' => true]);
+
+        $this->assertContains('etiquetas_caja', $catalogo->modulosTabletUsuario($tarjador));
+        $this->assertContains('etiquetas_caja', $catalogo->modulosTabletUsuario($this->usuario));
+        $this->assertNotContains('etiquetas_caja', $catalogo->modulosTabletUsuario($romana));
+    }
+
+    public function test_la_tablet_informa_el_resultado_del_envio_a_la_impresora(): void
+    {
+        $id = $this->sesion()->postJson('/api/etiquetas-caja/impresiones', $this->pedido())->assertCreated()->json('data.id');
+
+        $this->sesion()->postJson("/api/etiquetas-caja/impresiones/{$id}/resultado", ['resultado' => 'fallido', 'mensaje' => 'Sin conexión con 10.0.0.9:9100'])
+            ->assertOk()->assertJsonPath('data.resultado_envio', 'fallido');
+        $this->sesion()->postJson("/api/etiquetas-caja/impresiones/{$id}/resultado", ['resultado' => 'enviado'])
+            ->assertOk()->assertJsonPath('data.resultado_envio', 'enviado');
+        $this->assertNull(ImpresionEtiquetaCaja::query()->sole()->mensaje_envio);
+        $this->sesion()->postJson("/api/etiquetas-caja/impresiones/{$id}/resultado", ['resultado' => 'impreso'])->assertUnprocessable();
     }
 
     public function test_respuestas_http_de_conflicto_y_validacion(): void
