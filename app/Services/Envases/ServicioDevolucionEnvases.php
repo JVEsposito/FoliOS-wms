@@ -7,6 +7,7 @@ use App\Enums\EstadoRecepcionRomana;
 use App\Enums\EstadoValidacionMp;
 use App\Enums\TipoMovimientoEnvase;
 use App\Models\Cliente;
+use App\Models\DespachoComercialRetorno;
 use App\Models\GuiaDespachoEnvase;
 use App\Models\MovimientoEnvase;
 use App\Models\ProductorCsg;
@@ -31,6 +32,22 @@ class ServicioDevolucionEnvases
             ->orderBy('razon_social')->orderBy('codigo')->get(['productores_csg.id', 'codigo', 'razon_social'])
             ->map(fn ($productor): array => ['id' => $productor->id, 'codigo' => $productor->codigo, 'nombre' => $productor->razon_social])
             ->values()->all();
+    }
+
+    /**
+     * Compradores de fruta comercial sin CSG que ya devolvieron envases de este cliente, con su última razón social.
+     *
+     * @return list<array{rut: string, rut_formateado: string, nombre: string}>
+     */
+    public function compradores(Cliente $cliente): array
+    {
+        return RecepcionRomana::query()->where('cliente_id', $cliente->id)->whereNotNull('devolucion_comprador_rut')
+            ->where('estado', '!=', EstadoRecepcionRomana::Anulada->value)
+            ->orderByDesc('ingreso_at')->limit(1000)->get(['devolucion_comprador_rut', 'devolucion_comprador_nombre'])
+            ->unique('devolucion_comprador_rut')
+            ->map(fn (RecepcionRomana $r): array => ['rut' => $r->devolucion_comprador_rut,
+                'rut_formateado' => CompradorEnvases::formatear($r->devolucion_comprador_rut), 'nombre' => $r->devolucion_comprador_nombre])
+            ->sortBy('nombre')->values()->all();
     }
 
     /**
@@ -90,15 +107,34 @@ class ServicioDevolucionEnvases
             }
         }
 
+        // Fruta comercial: los bins salen con el comprador en un despacho comercial (DC-* o su guía SII), que no
+        // pertenece a un cliente ni descuenta envases de su cuenta. Se informa para precargar al destinatario.
+        $comerciales = DespachoComercialRetorno::query()->with('bins')->where('temporada_id', $temporada->id)
+            ->where('estado', 'confirmado')->where(fn ($q) => $q->where('numero', $numero)->orWhere('numero_guia_sii', $numero))->get();
+        foreach ($comerciales as $despacho) {
+            $salidas[] = [
+                'origen' => 'despacho_comercial',
+                'documento' => $despacho->numero.($despacho->numero_guia_sii ? ' · guía SII '.$despacho->numero_guia_sii : ''),
+                'fecha' => $this->local($despacho->confirmado_at),
+                'productor' => null,
+                'destinatario' => $despacho->destinatario,
+                'envases' => $despacho->bins->groupBy('tipo_envase')
+                    ->map(fn ($bins, string $tipo): array => ['tipo_envase' => $tipo, 'cantidad' => (int) $bins->sum('cantidad_envases'), 'propiedad' => null])
+                    ->sortKeys()->values()->all(),
+                'aviso' => 'Este despacho comercial no descontó envases de la cuenta del cliente: si la devolución los abona, el saldo del cliente sube.',
+            ];
+        }
+
         $devoluciones = RecepcionRomana::query()
             ->where('temporada_id', $temporada->id)->where('cliente_id', $cliente->id)
             ->where('devolucion_guia_salida', $numero)
             ->where('estado', '!=', EstadoRecepcionRomana::Anulada->value)
             ->orderBy('ingreso_at')
-            ->get(['id', 'numero_recepcion', 'ingreso_at', 'devolucion_productor_snapshot'])
+            ->get(['id', 'numero_recepcion', 'ingreso_at', 'devolucion_productor_snapshot', 'devolucion_comprador_rut', 'devolucion_comprador_nombre'])
             ->map(fn (RecepcionRomana $r): array => [
                 'id' => $r->id, 'numero_recepcion' => $r->numero_recepcion, 'fecha' => $this->local($r->ingreso_at),
                 'productor' => $r->devolucion_productor_snapshot,
+                ...($r->devolucion_comprador_rut ? ['comprador' => ['rut' => $r->devolucion_comprador_rut, 'nombre' => $r->devolucion_comprador_nombre]] : []),
             ])->values()->all();
 
         return [

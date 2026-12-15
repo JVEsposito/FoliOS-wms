@@ -311,6 +311,7 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('can:ajustar-cuenta-envases');
     // Devolución de envases de un productor CSG: la consultan Romana al registrar y Cuenta Envases al asociar.
     Route::get('/envases/devoluciones/productores/{cliente}', [DevolucionEnvasesController::class, 'productores']);
+    Route::get('/envases/devoluciones/compradores/{cliente}', [DevolucionEnvasesController::class, 'compradores']);
     Route::get('/envases/devoluciones/salida', [DevolucionEnvasesController::class, 'salida']);
     Route::middleware('can:consultar-cuenta-envases')->prefix('envases/guias-despacho')->group(function () {
         Route::get('/catalogos', [GuiaDespachoEnvaseController::class, 'catalogos']);
