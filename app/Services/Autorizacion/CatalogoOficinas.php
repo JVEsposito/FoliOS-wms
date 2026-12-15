@@ -62,6 +62,7 @@ class CatalogoOficinas
         ['frigorifico', 'Validación', '/oficina/validacion', 'frigorifico.validacion', ['puede_consultar_validaciones_pallet']],
         ['frigorifico', 'Pendientes por validar', '/oficina/validacion/pendientes', 'frigorifico.validacion', ['puede_consultar_validaciones_pallet']],
         ['frigorifico', 'Etiquetas PT', '/oficina/validacion/etiquetas', 'frigorifico.validacion', ['puede_imprimir_etiquetas_pt']],
+        ['frigorifico', 'Etiquetas de caja', '/oficina/frigorifico/etiquetas-caja', 'frigorifico.validacion', ['puede_imprimir_etiquetas_pt']],
         ['frigorifico', 'Recepción de fruta embalada', '/oficina/recepcion-fruta-embalada', 'frigorifico.recepcion-fruta-embalada', ['puede_consultar_recepciones_fruta_embalada']],
         ['frigorifico', 'Repaletizajes', '/oficina/validacion/repaletizajes', '', ['puede_consultar_repaletizajes']],
         ['frigorifico', 'Anulaciones', '/oficina/validacion/anulaciones', 'frigorifico.validacion', ['puede_consultar_validaciones_pallet']],

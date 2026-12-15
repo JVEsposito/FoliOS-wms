@@ -28,6 +28,7 @@
             ['key' => 'validacion', 'module' => 'frigorifico.validacion', 'label' => 'Validación', 'href' => '/oficina/validacion', 'permissions' => ['puede_consultar_validaciones_pallet']],
             ['key' => 'pendientes-validacion', 'module' => 'frigorifico.validacion', 'label' => 'Pendientes por validar', 'href' => '/oficina/validacion/pendientes', 'permissions' => ['puede_consultar_validaciones_pallet']],
             ['key' => 'etiquetas-pt', 'module' => 'frigorifico.validacion', 'label' => 'Etiquetas PT', 'href' => '/oficina/validacion/etiquetas', 'permissions' => ['puede_imprimir_etiquetas_pt']],
+            ['key' => 'etiquetas-caja', 'module' => 'frigorifico.validacion', 'label' => 'Etiquetas de caja', 'href' => '/oficina/frigorifico/etiquetas-caja', 'permissions' => ['puede_imprimir_etiquetas_pt']],
             ['key' => 'recepcion-fruta-embalada', 'module' => 'frigorifico.recepcion-fruta-embalada', 'label' => 'Recepción de fruta embalada', 'href' => '/oficina/recepcion-fruta-embalada', 'permissions' => ['puede_consultar_recepciones_fruta_embalada']],
             ['key' => 'repaletizajes', 'module' => '', 'label' => 'Repaletizajes', 'href' => '/oficina/validacion/repaletizajes', 'permissions' => ['puede_consultar_repaletizajes']],
             ['key' => 'anulaciones-validacion', 'module' => 'frigorifico.validacion', 'label' => 'Anulaciones', 'href' => '/oficina/validacion/anulaciones', 'permissions' => ['puede_consultar_validaciones_pallet']],
