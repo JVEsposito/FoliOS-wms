@@ -644,7 +644,9 @@ class CuentaCorrienteEnvaseController extends Controller
                 && $movimiento->temporada?->activa
                 && $movimiento->recepcion_romana_id !== null
                 && in_array($movimiento->tipo_movimiento, TipoMovimientoEnvase::ingresosSoloEnvases(), true)
-                && empty($movimiento->datos['correccion_propiedad']),
+                && empty($movimiento->datos['correccion_propiedad'])
+                // La devolución de un comprador sin CSG se corrige desde Romana.
+                && empty($movimiento->datos['devolucion']['comprador']),
             'devolucion' => $movimiento->datos['devolucion'] ?? null,
             'recepcion_romana_id' => $movimiento->recepcion_romana_id,
             'cuenta_corregida' => $movimiento->ajuste_cuenta_acumulado !== null,

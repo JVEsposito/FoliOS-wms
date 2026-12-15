@@ -13,6 +13,7 @@ use App\Models\RecepcionRomana;
 use App\Models\Temporada;
 use App\Models\User;
 use App\Services\Envases\ServicioCorreccionPropiedadEnvases;
+use App\Services\Envases\ServicioCuentaCorrienteEnvases;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -184,6 +185,34 @@ class DevolucionEnvasesCompradorTest extends TestCase
         $this->expectException(ConflictoOperacion::class);
         $this->expectExceptionMessage('corrígela desde Romana');
         app(ServicioCorreccionPropiedadEnvases::class)->corregir($movimiento, ConceptoEnvasesRomana::Arriendo, 'Prueba de corrección', $this->administrador);
+    }
+
+    public function test_el_estado_de_cuenta_agrupa_al_comprador_y_no_como_sin_productor(): void
+    {
+        $this->actingAs(User::factory()->create(['rol' => RolUsuario::OperadorRomana]), 'sanctum');
+        $recepcion = RecepcionRomana::findOrFail($this->postJson('/api/romana/recepciones', $this->payload())->assertCreated()->json('data.id'));
+        $this->validar($recepcion, ['bins' => 20, 'totes' => 40]);
+
+        $cuenta = app(ServicioCuentaCorrienteEnvases::class)->estadoCuenta($this->cliente, $this->temporada, null, null);
+        $resumen = collect($cuenta['resumen_csg'])->firstWhere('codigo', 'RUT 76.123.456-0');
+        $this->assertSame('FRUTOS DEL VALLE SPA', $resumen['nombre']);
+        $this->assertNull(collect($cuenta['resumen_csg'])->firstWhere('codigo', null));
+        $this->assertSame(['Comprador: FRUTOS DEL VALLE SPA (76.123.456-0) · devuelve guía DC-2612-0004'], collect($cuenta['movimientos'])->pluck('productor')->unique()->values()->all());
+        $grupo = collect($cuenta['detalle_csg'])->firstWhere('codigo', 'RUT 76.123.456-0');
+        $this->assertSame(['Guía de ingreso N° DEV-COM-77'], collect($grupo['documentos'])->pluck('titulo')->all());
+
+        $win = fn (string $texto): string => iconv('UTF-8', 'Windows-1252', $texto);
+        $pdf = $this->get('/api/envases/cuenta-corriente/estado-cuenta?cliente_id='.$this->cliente->id)->assertOk()->getContent();
+        $this->assertStringContainsString($win('Comprador: FRUTOS DEL VALLE SPA'), $pdf);
+        $this->assertStringNotContainsString('(Sin productor asociado)', $pdf);
+        $this->assertStringNotContainsString('CSG RUT', $pdf);
+        $excel = $this->get('/api/envases/cuenta-corriente/estado-cuenta?formato=xlsx&cliente_id='.$this->cliente->id)->assertOk();
+        $hoja = (string) file_get_contents('zip://'.$excel->baseResponse->getFile()->getPathname().'#xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('Comprador: FRUTOS DEL VALLE SPA (76.123.456-0)', $hoja);
+        $this->assertStringNotContainsString('RUT 76.123.456-0', $hoja);
+        $movimientos = $this->getJson('/api/envases/cuenta-corriente/movimientos?temporada_id='.$this->temporada->id)->assertOk()->json('data');
+        $this->assertSame([false], collect($movimientos)->pluck('puede_corregir_propiedad')->unique()->values()->all());
+        $this->assertSame('76123456-0', $movimientos[0]['devolucion']['comprador']['rut']);
     }
 
     private function productorCsg(string $codigo, string $nombre): ProductorCsg
