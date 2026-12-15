@@ -45,6 +45,19 @@ El diseño se define en código, no en la plantilla. El único disponible hoy es
 - En la tablet se envía por IP al puerto RAW de la impresora. En Oficina se descarga el `.zpl`.
 - No hay PDF en esta versión.
 
+## Oficina
+
+**Frigorífico › Etiquetas de caja** (`/oficina/frigorifico/etiquetas-caja`). También acepta `?folio=` en la dirección.
+
+1. Escribe el folio y elige la plantilla y la impresora.
+2. Aparece una tarjeta por cada línea, con su vista previa, la cantidad (por defecto, las cajas de la línea) y los 26 campos editables. Un campo corregido se marca en ámbar; **Restaurar valores del folio** deshace las correcciones de esa línea.
+3. **Generar ZPL** descarga `etiquetas-caja-{folio}.zpl` para enviarlo a la impresora. Si la línea ya se imprimió, pide un motivo. Si el folio cambió, ofrece **Actualizar etiquetas** y conserva lo corregido.
+4. El historial del folio indica quién generó, cuántas etiquetas y qué se corrigió. Permite volver a descargar el ZPL de cualquier generación.
+
+Si cambias de plantilla, las correcciones ya hechas se conservan. Quien puede gestionar plantillas ve **Plantillas** (crear y editar los datos fijos) y la opción **Guardar los datos fijos como valores por defecto**.
+
+La vista previa es aproximada. El código de barras y el DataMatrix reales los dibuja la impresora.
+
 ## Reglas
 
 - Solo se pueden etiquetar los folios activos de la temporada activa que admite Etiquetas PT. Un folio bloqueado se puede etiquetar, y su estado no cambia.
@@ -62,6 +75,8 @@ El diseño se define en código, no en la plantilla. El único disponible hoy es
 
 ```text
 GET  /api/etiquetas-caja/plantillas                          plantillas y definición de campos
+GET  /api/etiquetas-caja/perfiles                            perfiles de impresora ZPL activos
+POST /api/etiquetas-caja/vista-previa                        {diseno, campos} → elementos del diseño en mm
 POST /api/etiquetas-caja/plantillas                          {codigo, nombre, cliente_id?, activo?, valores{campos fijos}}
 PUT  /api/etiquetas-caja/plantillas/{plantilla}
 GET  /api/etiquetas-caja/folios?folio=700006795               búsqueda exacta en la temporada activa
@@ -75,4 +90,4 @@ GET  /api/etiquetas-caja/impresiones/{impresion}/zpl         descarga del .zpl
 
 ## Despliegue
 
-Ejecutar `php artisan migrate --force` y `php artisan optimize:clear`. La migración crea dos tablas y la plantilla base. Este PR no requiere APK nueva.
+Ejecutar `php artisan migrate --force`, `npm run build` y `php artisan optimize:clear`. La migración crea dos tablas y la plantilla base. Oficina no requiere APK nueva.

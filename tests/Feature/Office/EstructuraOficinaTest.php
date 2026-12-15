@@ -362,6 +362,18 @@ class EstructuraOficinaTest extends TestCase
         }
     }
 
+    public function test_etiquetas_de_caja_se_abre_desde_frigorifico(): void
+    {
+        $html = $this->get('/oficina/frigorifico/etiquetas-caja')->assertOk()
+            ->assertSee('id="boxLabelLines"', false)
+            ->assertSee('data-office-key="etiquetas-caja"', false)
+            ->getContent();
+        if (getenv('ESTIBA_EXPORTAR_UI_TESTS') === '1') {
+            File::ensureDirectoryExists(storage_path('app/ui/oficina'));
+            File::put(storage_path('app/ui/oficina/etiquetas-caja.html'), $html);
+        }
+    }
+
     public function test_transferencias_entre_clientes_se_abre_desde_frigorifico(): void
     {
         $html = $this->get('/oficina/frigorifico/transferencias-clientes')->assertOk()

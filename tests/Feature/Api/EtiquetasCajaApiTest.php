@@ -307,6 +307,26 @@ class EtiquetasCajaApiTest extends TestCase
         $this->assertNull(ImpresionEtiquetaCaja::query()->sole()->dispositivo_id);
     }
 
+    public function test_lista_perfiles_zpl_activos_y_vista_previa_del_diseno(): void
+    {
+        PerfilImpresionEtiqueta::create(['codigo' => 'PDF-A4', 'nombre' => 'Oficina', 'fabricante' => 'Otro', 'lenguaje' => 'pdf',
+            'dpi' => 300, 'ancho_mm' => 210, 'alto_mm' => 297, 'activo' => true]);
+        PerfilImpresionEtiqueta::create(['codigo' => 'BIX-INACTIVO', 'nombre' => 'Bixolon viejo', 'fabricante' => 'Bixolon', 'lenguaje' => 'bpl-z',
+            'dpi' => 203, 'ancho_mm' => 100, 'alto_mm' => 50, 'activo' => false]);
+        $tarjador = User::factory()->create(['rol' => RolUsuario::Tarjador])->createToken('oficina', ['oficina'])->plainTextToken;
+
+        $perfiles = collect($this->sesion($tarjador)->getJson('/api/etiquetas-caja/perfiles')->assertOk()->json('data'))->keyBy('codigo');
+        $this->assertSame(203, $perfiles['ZEBRA-100X50']['dpi']);
+        $this->assertArrayNotHasKey('PDF-A4', $perfiles->all());
+        $this->assertArrayNotHasKey('BIX-INACTIVO', $perfiles->all());
+        $this->assertSame([], $perfiles->reject(fn ($p) => in_array($p['lenguaje'], ['zpl', 'bpl-z'], true))->all());
+        $vista = $this->sesion($tarjador)->postJson('/api/etiquetas-caja/vista-previa', ['diseno' => 'caja_exportacion',
+            'campos' => ['ggn' => '1234567890123', 'codigo' => '700006795']])->assertOk()
+            ->assertJsonPath('data.ancho_mm', 100)->assertJsonPath('data.alto_mm', 50)->json('data.elementos');
+        $this->assertContains('GGN: 1234567890123', array_column($vista, 'valor'));
+        $this->sesion($tarjador)->postJson('/api/etiquetas-caja/vista-previa', ['diseno' => 'otro', 'campos' => []])->assertUnprocessable();
+    }
+
     public function test_respuestas_http_de_conflicto_y_validacion(): void
     {
         $pedido = $this->pedido();
