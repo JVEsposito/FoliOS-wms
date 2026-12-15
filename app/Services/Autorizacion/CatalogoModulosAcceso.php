@@ -79,6 +79,8 @@ class CatalogoModulosAcceso
 
     public const TABLET_CAMARAS_MP = 'camaras_mp';
 
+    public const TABLET_ETIQUETAS_CAJA = 'etiquetas_caja';
+
     public const TABLET_PREFRIO = 'prefrio';
 
     public const TABLET_OPERACION_MATERIALES = 'operacion_materiales';
@@ -300,6 +302,12 @@ class CatalogoModulosAcceso
                         'Repaletizaje',
                         'Consolidar saldos desde las cámaras; llena el registro RRPL-01.',
                         [self::OFICINA_REPALETIZAJE],
+                    ),
+                    $this->moduloTablet(
+                        self::TABLET_ETIQUETAS_CAJA,
+                        'Etiquetas de caja',
+                        'Etiquetas de caja Zebra/Bixolon desde la composición del folio, editables, por IP a la impresora.',
+                        ['frigorifico.validacion', self::OFICINA_REPALETIZAJE],
                     ),
                     $this->moduloTablet(
                         self::TABLET_PREFRIO,

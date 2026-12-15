@@ -58,6 +58,18 @@ Si cambias de plantilla, las correcciones ya hechas se conservan. Quien puede ge
 
 La vista previa es aproximada. El código de barras y el DataMatrix reales los dibuja la impresora.
 
+## Tablet y PDA
+
+El módulo **Etiquetas de caja** (`etiquetas_caja`) aparece a quienes pueden imprimir Etiquetas PT, es decir, con Validación o Repaletizaje. Está en tablet y en la variante PDA.
+
+1. **Impresora:** IP, puerto RAW (9100) y perfil ZPL. Se guarda por dispositivo y se puede probar la conexión.
+2. **Folio y plantilla:** se escribe el folio y se elige la plantilla. Cada línea muestra su resumen y permite elegir cuántas etiquetas imprimir o excluir la línea. **Editar datos** abre los 26 campos; los corregidos se marcan en ámbar.
+3. **Imprimir N etiquetas:** genera el trabajo y envía el ZPL por IP. Después se informa al servidor si el envío llegó (`enviado`) o no (`fallido`, con el mensaje). El historial muestra **NO LLEGÓ A LA IMPRESORA** cuando falló.
+   - Si el servidor pide un motivo de reimpresión, aparece el campo para escribirlo.
+   - Si el folio cambió, se recarga conservando las correcciones.
+
+La impresión IP requiere la APK con el módulo nativo de impresora, el mismo de Materiales.
+
 ## Reglas
 
 - Solo se pueden etiquetar los folios activos de la temporada activa que admite Etiquetas PT. Un folio bloqueado se puede etiquetar, y su estado no cambia.
@@ -86,8 +98,9 @@ POST /api/etiquetas-caja/impresiones                         {operacion_id, foli
                                                               etiquetas: [{indice, cantidad, campos{…}}]} → {data, zpl}
 GET  /api/etiquetas-caja/impresiones?folio_id=               últimos 50 trabajos
 GET  /api/etiquetas-caja/impresiones/{impresion}/zpl         descarga del .zpl
+POST /api/etiquetas-caja/impresiones/{impresion}/resultado   {resultado: enviado|fallido, mensaje?} (tablet)
 ```
 
 ## Despliegue
 
-Ejecutar `php artisan migrate --force`, `npm run build` y `php artisan optimize:clear`. La migración crea dos tablas y la plantilla base. Oficina no requiere APK nueva.
+Ejecutar `php artisan migrate --force`, `npm run build` y `php artisan optimize:clear`. La migración crea dos tablas y la plantilla base. Oficina no requiere APK nueva. La tablet y la PDA necesitan la actualización de la app (APK/OTA) para mostrar el módulo.
