@@ -148,6 +148,7 @@ class IdentidadOficina
             'puede_gestionar_lotes_materia_prima' => $capacidades['puede_gestionar_lotes_materia_prima'],
             'puede_ubicar_lotes_camara_mp' => $capacidades['puede_ubicar_lotes_camara_mp'],
             'puede_ver_plano_camaras_mp' => $capacidades['puede_ver_plano_camaras_mp'],
+            'puede_gestionar_plantillas_etiqueta_caja' => $capacidades['puede_gestionar_plantillas_etiqueta_caja'],
             'puede_supervisar_lotes_materia_prima' => $capacidades['puede_supervisar_lotes_materia_prima'],
             'puede_consultar_hidrocooler_materia_prima' => $capacidades['puede_consultar_hidrocooler_materia_prima'],
             'puede_operar_hidrocooler_materia_prima' => $capacidades['puede_operar_hidrocooler_materia_prima'],

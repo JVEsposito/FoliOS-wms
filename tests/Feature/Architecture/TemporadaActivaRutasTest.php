@@ -22,6 +22,7 @@ use App\Finanzas\Models\Tarifa;
 use App\Http\Middleware\AsegurarTemporadaActivaDelRegistro;
 use App\Models;
 use App\Models\Contracts\PerteneceATemporada;
+use App\Models\PlantillaEtiquetaCaja;
 use App\Rrhh\Models\AntecedenteContratista;
 use App\Rrhh\Models\AsignacionPersonal;
 use App\Rrhh\Models\CargoLaboral;
@@ -55,6 +56,7 @@ class TemporadaActivaRutasTest extends TestCase
         ItinerarioFuente::class => 'PDF de itinerarios navieros en base Comex: los zarpes cruzan temporadas y no hay inventario físico',
         NotaVenta::class => 'acuerdo comercial con vigencia y revisiones propias; continúa entre temporadas sin modificar stock',
         ParteComercial::class => 'identidad comercial global; documentos vigentes entre temporadas',
+        PlantillaEtiquetaCaja::class => 'valores fijos de la etiqueta de caja de un exportador (planta, CSE, textos), vigentes entre temporadas; no modifica existencias',
         LugarComercial::class => 'catálogo logístico global en base Comex, sin inventario físico',
         ExpedienteContratista::class => 'control de empresa, faena y mes; las obligaciones laborales continúan después de cerrar una temporada',
         AntecedenteContratista::class => 'antecedente laboral/previsional de RRHH por período, con revisión documental independiente de temporada',

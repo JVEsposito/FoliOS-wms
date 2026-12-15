@@ -1035,6 +1035,14 @@ class AlcanceOperacionalUsuario
         return $this->puedeConsultarValidacionesPallet($usuario) || $this->puedeConsultarRepaletizajes($usuario);
     }
 
+    /** Valores por defecto de las plantillas de etiqueta de caja: administración y supervisión de frío. */
+    public function puedeGestionarPlantillasEtiquetaCaja(User $usuario): bool
+    {
+        return $usuario->activo
+            && in_array($usuario->rol, [RolUsuario::Administrador, RolUsuario::SupervisorFrio], true)
+            && $this->puedeImprimirEtiquetasPt($usuario);
+    }
+
     public function puedeGestionarConciliacionesValidacion(User $usuario): bool
     {
         $usuario->loadMissing('perfilAcceso');
@@ -1673,6 +1681,7 @@ class AlcanceOperacionalUsuario
             'puede_rechazar_pallets' => $this->puedeRechazarPallets($usuario),
             'puede_consultar_validaciones_pallet' => $this->puedeConsultarValidacionesPallet($usuario),
             'puede_imprimir_etiquetas_pt' => $this->puedeImprimirEtiquetasPt($usuario),
+            'puede_gestionar_plantillas_etiqueta_caja' => $this->puedeGestionarPlantillasEtiquetaCaja($usuario),
             'puede_registrar_repaletizajes' => $this->puedeRegistrarRepaletizajes($usuario),
             'puede_anular_repaletizajes' => $this->puedeAnularRepaletizajes($usuario),
             'puede_consultar_repaletizajes' => $this->puedeConsultarRepaletizajes($usuario),
