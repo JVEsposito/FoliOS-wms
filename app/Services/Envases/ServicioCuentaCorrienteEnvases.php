@@ -97,8 +97,9 @@ class ServicioCuentaCorrienteEnvases
         }
 
         return implode(' · ', array_filter([
-            'CSG '.$productor['codigo'],
-            $productor['nombre'] ?? null,
+            ...(CompradorEnvases::esComprador($productor['codigo'])
+                ? [CompradorEnvases::rotulo($productor['codigo'], $productor['nombre'] ?? null)]
+                : ['CSG '.$productor['codigo'], $productor['nombre'] ?? null]),
             ! empty($devolucion['guia_salida']) ? 'devuelve guía '.$devolucion['guia_salida'] : null,
         ]));
     }
@@ -209,8 +210,11 @@ class ServicioCuentaCorrienteEnvases
 
     private static function etiquetaProductor(?array $productor): string
     {
-        return empty($productor['codigo']) ? 'Sin productor declarado'
-            : 'CSG '.$productor['codigo'].(! empty($productor['nombre']) ? ' · '.$productor['nombre'] : '');
+        return match (true) {
+            empty($productor['codigo']) => 'Sin productor declarado',
+            CompradorEnvases::esComprador($productor['codigo']) => CompradorEnvases::rotulo($productor['codigo'], $productor['nombre'] ?? null),
+            default => 'CSG '.$productor['codigo'].(! empty($productor['nombre']) ? ' · '.$productor['nombre'] : ''),
+        };
     }
 
     public static function etiquetaPropiedad(PropiedadEnvase $propiedad): string

@@ -240,7 +240,11 @@ function propertyOptions(selected = '') {
 }
 function isContainerReturn() {
     const form = elements.receptionForm.elements;
-    return form.tipo_recepcion.value === 'solo_envases' && form.concepto_envases.value === 'devolucion';
+    return form.tipo_recepcion.value === 'solo_envases' && ['devolucion', 'devolucion_comprador'].includes(form.concepto_envases.value);
+}
+// Devolución de un comprador de fruta comercial sin CSG: se envía como devolución con origen comprador.
+function isBuyerReturn() {
+    return isContainerReturn() && elements.receptionForm.elements.concepto_envases.value === 'devolucion_comprador';
 }
 function syncContainerProperties() {
     const form = elements.receptionForm.elements;
@@ -512,8 +516,9 @@ function renderDetail(reception) {
     elements.detailFacts.innerHTML = [
         fact('INGRESO', formatDate(reception.ingreso_at)),
         ...(registeredLater(reception) ? [fact('DIGITADA EN FOLIOS', formatDate(reception.registrado_at))] : []),
-        ...(reception.turno_operativo && reception.fecha_jornada ? [fact('JORNADA DE INGRESO', `${reception.fecha_jornada.split('-').reverse().join('-')} · Turno ${reception.turno_operativo}`)] : []), fact(reception.tipo_recepcion === 'solo_envases' ? 'CIERRE DOCUMENTAL' : reception.pesaje_envases ? 'CIERRE DE PESAJE' : 'SALIDA / DESTARE', formatDate(reception.salida_at)), fact('TEMPORADA GLOBAL', `${reception.temporada.nombre} · ${reception.temporada.codigo}`), fact('CLIENTE', reception.cliente.nombre), fact('TIPO RECEPCIÓN', label(reception.tipo_recepcion)), fact('SERVICIO / CONCEPTO', reception.tipo_recepcion === 'solo_envases' ? label(reception.concepto_envases) : label(reception.tipo_servicio)), fact('GUÍAS', guideNumbers(reception)),
-        ...(reception.devolucion ? [fact('DEVOLUCIÓN DE PRODUCTOR', [`CSG ${reception.devolucion.productor?.codigo || ''}`, reception.devolucion.productor?.nombre, reception.devolucion.guia_salida ? `devuelve guía ${reception.devolucion.guia_salida}` : ''].filter(Boolean).join(' · '))] : []),
+        ...(reception.turno_operativo && reception.fecha_jornada ? [fact('JORNADA DE INGRESO', `${reception.fecha_jornada.split('-').reverse().join('-')} · Turno ${reception.turno_operativo}`)] : []), fact(reception.tipo_recepcion === 'solo_envases' ? 'CIERRE DOCUMENTAL' : reception.pesaje_envases ? 'CIERRE DE PESAJE' : 'SALIDA / DESTARE', formatDate(reception.salida_at)), fact('TEMPORADA GLOBAL', `${reception.temporada.nombre} · ${reception.temporada.codigo}`), fact('CLIENTE', reception.cliente.nombre), fact('TIPO RECEPCIÓN', label(reception.tipo_recepcion)), fact('SERVICIO / CONCEPTO', reception.tipo_recepcion === 'solo_envases' ? (reception.devolucion?.comprador ? 'Devolución de comprador (sin CSG)' : label(reception.concepto_envases)) : label(reception.tipo_servicio)), fact('GUÍAS', guideNumbers(reception)),
+        ...(reception.devolucion?.comprador ? [fact('DEVOLUCIÓN DE COMPRADOR', [reception.devolucion.comprador.nombre, `RUT ${formatRut(reception.devolucion.comprador.rut)}`, reception.devolucion.guia_salida ? `devuelve guía ${reception.devolucion.guia_salida}` : ''].filter(Boolean).join(' · '))]
+            : reception.devolucion ? [fact('DEVOLUCIÓN DE PRODUCTOR', [`CSG ${reception.devolucion.productor?.codigo || ''}`, reception.devolucion.productor?.nombre, reception.devolucion.guia_salida ? `devuelve guía ${reception.devolucion.guia_salida}` : ''].filter(Boolean).join(' · '))] : []),
         ...(reception.destare_pendiente_validacion ? [fact('DESTARE', 'Espera la Validación MP completa en la PDA')] : []),
         ...(reception.modo_salida_envases ? [fact('SALIDA ENVASES', label(reception.modo_salida_envases)), fact('GUÍA DE SALIDA', reception.numero_guia_salida || 'Sin salida'), ...(reception.salida_productor?.codigo ? [fact('ENTREGADOS A', `CSG ${reception.salida_productor.codigo}${reception.salida_productor.nombre ? ` · ${reception.salida_productor.nombre}` : ''}`)] : []), fact('ENVASES RETIRADOS', (reception.salida_envases || []).filter((x) => x.cantidad > 0).map((x) => `${x.cantidad} ${label(x.tipo_envase)}`).join(' · ') || 'Ninguno')] : []),
         ...(plantBinsFact(reception) ? [fact('BINS DE PLANTA', plantBinsFact(reception))] : []),
@@ -861,13 +866,16 @@ function openEditReception() {
     elements.receptionForm.reset(); elements.receptionFormError.textContent = '';
     configureAdministrativeCorrection(canCorrect);
     elements.receptionDialogTitle.textContent = canCorrect ? 'Corregir recepción' : 'Editar pesaje de ingreso';
-    form.recepcion_id.value = reception.id; form.temporada_id.value = reception.temporada.id; form.cliente_id.value = reception.cliente.id; form.tipo_recepcion.value = reception.tipo_recepcion; form.especie_validacion_id.value = reception.especie_validacion_id || ''; form.fecha_ingreso.value = reception.fecha_ingreso || ''; form.concepto_envases.value = reception.concepto_envases || ''; form.tipo_servicio.value = reception.tipo_servicio;
+    form.recepcion_id.value = reception.id; form.temporada_id.value = reception.temporada.id; form.cliente_id.value = reception.cliente.id; form.tipo_recepcion.value = reception.tipo_recepcion; form.especie_validacion_id.value = reception.especie_validacion_id || ''; form.fecha_ingreso.value = reception.fecha_ingreso || ''; form.concepto_envases.value = reception.devolucion?.comprador ? 'devolucion_comprador' : (reception.concepto_envases || ''); form.tipo_servicio.value = reception.tipo_servicio;
     form.numero_guia_despacho.value = reception.numero_guia_despacho;
     elements.containerReturnExit.textContent = '';
     form.devolucion_guia_salida.value = reception.devolucion?.guia_salida || '';
+    form.devolucion_comprador_rut.value = reception.devolucion?.comprador ? formatRut(reception.devolucion.comprador.rut) : '';
+    form.devolucion_comprador_nombre.value = reception.devolucion?.comprador?.nombre || '';
     form.hora_ingreso.value = reception.devolucion && reception.ingreso_at
         ? new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(reception.ingreso_at)) : '';
     state.returnProducersClient = null;
+    state.returnBuyersClient = null;
     if (reception.devolucion) void loadReturnProducers(reception.devolucion.productor?.id || '');
     state.catalogs.tipos_envase.map((t) => t.codigo).forEach((tipo) => {
         const item = reception.envases.find((envase) => envase.tipo_envase === tipo);
@@ -945,7 +953,7 @@ elements.receptionForm.addEventListener('submit', async (event) => {
         if (withoutProperty >= 0) return problem(withoutProperty, 'propiedad', `Selecciona la propiedad de ${label(lines[withoutProperty].tipo_envase)}: del cliente, propios o arrendados por planta.`);
         data.envases = lines.map((line) => ({ tipo_envase: line.tipo_envase, cantidad: Number(line.cantidad), tara_unitaria: Number(line.tara_unitaria), propiedad: line.propiedad }));
     } else {
-        const withProperty = !soloEnvases || data.concepto_envases === 'devolucion';
+        const withProperty = !soloEnvases || ['devolucion', 'devolucion_comprador'].includes(data.concepto_envases);
         data.envases = state.catalogs.tipos_envase.map((t) => t.codigo).map((tipo) => ({ tipo_envase: tipo, cantidad: Number(data[`cantidad_${tipo}`] || 0), ...(withProperty ? { propiedad: data[`propiedad_${tipo}`] || '' } : {}) })).filter((item) => item.cantidad > 0);
         const missingProperty = withProperty && data.envases.find((item) => !item.propiedad);
         if (missingProperty) {
@@ -956,8 +964,15 @@ elements.receptionForm.addEventListener('submit', async (event) => {
     }
     state.catalogs.tipos_envase.map((t) => t.codigo).forEach((tipo) => { delete data[`cantidad_${tipo}`]; delete data[`propiedad_${tipo}`]; });
     if (cumulativeWeighing || soloEnvases) delete data.peso_bruto;
+    if (data.concepto_envases === 'devolucion_comprador') {
+        Object.assign(data, { concepto_envases: 'devolucion', devolucion_origen: 'comprador' });
+        delete data.devolucion_productor_csg_id;
+    } else if (data.concepto_envases === 'devolucion') {
+        data.devolucion_origen = 'productor';
+    }
     if (data.concepto_envases !== 'devolucion') { delete data.devolucion_productor_csg_id; delete data.devolucion_guia_salida; delete data.hora_ingreso; }
     else if (!data.hora_ingreso) delete data.hora_ingreso;
+    if (data.devolucion_origen !== 'comprador') { delete data.devolucion_comprador_rut; delete data.devolucion_comprador_nombre; }
     const administrativeCorrection = Boolean(id && state.administrativeCorrection);
     if (administrativeCorrection) data.version_conocida = state.selected?.version;
     else delete data.motivo_correccion;
@@ -1426,11 +1441,47 @@ elements.newReception.addEventListener('click', openNewReception); elements.edit
 const returnProperties = { cliente: 'del cliente', propia: 'propios', arrendada: 'arrendados' };
 function syncContainerReturn() {
     const active = isContainerReturn();
+    const buyer = isBuyerReturn();
+    const form = elements.receptionForm.elements;
     elements.containerReturnFields.classList.toggle('is-hidden', !active);
     elements.containerReturnFields.disabled = !active;
-    elements.receptionForm.elements.devolucion_productor_csg_id.required = active;
-    if (active && state.returnProducersClient !== elements.receptionForm.elements.cliente_id.value) void loadReturnProducers();
+    byId('containerReturnLegend').textContent = buyer ? 'Devolución de un comprador sin CSG' : 'Devolución de un productor';
+    byId('containerReturnHelp').textContent = buyer
+        ? 'Los envases que devuelve el comprador de fruta comercial abonan la cuenta del cliente con la propiedad indicada. Busca la guía o el despacho comercial (DC) para precargar los envases.'
+        : 'Los envases que el productor devuelve abonan su cuenta con la propiedad con que salieron. Busca la guía de salida para precargar el productor y la propiedad.';
+    byId('containerReturnProducer').classList.toggle('is-hidden', buyer);
+    form.devolucion_productor_csg_id.disabled = buyer;
+    form.devolucion_productor_csg_id.required = active && !buyer;
+    document.querySelectorAll('[data-container-return-buyer]').forEach((node) => node.classList.toggle('is-hidden', !buyer));
+    form.devolucion_comprador_rut.disabled = !buyer; form.devolucion_comprador_rut.required = buyer;
+    form.devolucion_comprador_nombre.disabled = !buyer; form.devolucion_comprador_nombre.required = buyer;
+    if (active && !buyer && state.returnProducersClient !== form.cliente_id.value) void loadReturnProducers();
+    if (buyer && state.returnBuyersClient !== form.cliente_id.value) void loadReturnBuyers();
 }
+function formatRut(rut) {
+    const [body, digit] = String(rut || '').split('-');
+    return body ? `${Number(body).toLocaleString('es-CL')}-${digit}` : '';
+}
+function compactRut(value) { return String(value || '').replace(/[^0-9kK]/g, '').toUpperCase(); }
+// Compradores que ya devolvieron envases de este cliente: completan RUT y razón social.
+async function loadReturnBuyers() {
+    const form = elements.receptionForm.elements;
+    const client = form.cliente_id.value;
+    state.returnBuyersClient = client;
+    state.returnBuyers = [];
+    byId('containerReturnBuyers').innerHTML = '';
+    if (!client) return;
+    try {
+        const buyers = (await api(`/api/envases/devoluciones/compradores/${encodeURIComponent(client)}`)).data;
+        if (form.cliente_id.value !== client) return;
+        state.returnBuyers = buyers;
+        byId('containerReturnBuyers').innerHTML = buyers.map((buyer) => `<option value="${escapeHtml(buyer.rut_formateado)}">${escapeHtml(buyer.nombre)}</option>`).join('');
+    } catch (error) { elements.receptionFormError.textContent = error.message; }
+}
+elements.receptionForm.elements.devolucion_comprador_rut.addEventListener('input', (event) => {
+    const known = (state.returnBuyers || []).find((buyer) => compactRut(buyer.rut) === compactRut(event.target.value));
+    if (known) elements.receptionForm.elements.devolucion_comprador_nombre.value = known.nombre;
+});
 async function loadReturnProducers(selected = '') {
     const form = elements.receptionForm.elements;
     const client = form.cliente_id.value;
@@ -1456,16 +1507,18 @@ async function lookupContainerReturn() {
         const result = (await api(`/api/envases/devoluciones/salida?${new URLSearchParams({ cliente_id: form.cliente_id.value, numero: number })}`)).data;
         const exit = result.salidas.length === 1 ? result.salidas[0] : null;
         if (!result.salidas.length) { elements.containerReturnExit.textContent = `No hay salidas con la guía ${result.numero} para este cliente. Indica el productor y la propiedad de cada envase.`; return; }
-        elements.containerReturnExit.textContent = result.salidas.map((item) => `${item.origen === 'destare' ? 'Destare' : 'Despacho'} ${item.documento} · ${item.fecha || ''} · ${item.productor ? `CSG ${item.productor.codigo} · ${item.productor.nombre}` : 'sin productor CSG'} · ${item.envases.map((line) => `${line.cantidad} ${label(line.tipo_envase)} ${returnProperties[line.propiedad] || line.propiedad}`).join(', ')}`).join(' / ')
+        const origin = { destare: 'Destare', despacho_comercial: 'Despacho comercial' };
+        elements.containerReturnExit.textContent = result.salidas.map((item) => `${origin[item.origen] || 'Despacho'} ${item.documento} · ${item.fecha || ''} · ${item.productor ? `CSG ${item.productor.codigo} · ${item.productor.nombre}` : (item.destinatario ? `destinatario ${item.destinatario}` : 'sin productor CSG')} · ${item.envases.map((line) => [line.cantidad, label(line.tipo_envase), returnProperties[line.propiedad] || line.propiedad].filter(Boolean).join(' ')).join(', ')}${item.aviso ? `. ${item.aviso}` : ''}`).join(' / ')
             + (result.devoluciones.length ? ` · Ya registrada en ${result.devoluciones.map((item) => item.numero_recepcion).join(', ')}.` : '');
         if (!exit) return;
-        if (exit.productor?.id) form.devolucion_productor_csg_id.value = exit.productor.id;
+        if (exit.productor?.id && !isBuyerReturn()) form.devolucion_productor_csg_id.value = exit.productor.id;
+        if (isBuyerReturn() && exit.destinatario && !form.devolucion_comprador_nombre.value.trim()) form.devolucion_comprador_nombre.value = exit.destinatario;
         const empty = state.catalogs.tipos_envase.every(({ codigo }) => !Number(form[`cantidad_${codigo}`]?.value || 0));
         const types = [...new Set(exit.envases.map((line) => line.tipo_envase))];
         types.forEach((type) => {
             const lines = exit.envases.filter((line) => line.tipo_envase === type);
             if (empty && form[`cantidad_${type}`]) form[`cantidad_${type}`].value = lines.reduce((sum, line) => sum + line.cantidad, 0);
-            if (lines.length === 1 && form[`propiedad_${type}`]) form[`propiedad_${type}`].value = lines[0].propiedad;
+            if (lines.length === 1 && lines[0].propiedad && form[`propiedad_${type}`]) form[`propiedad_${type}`].value = lines[0].propiedad;
         });
         syncContainerProperties();
     } catch (error) { elements.receptionFormError.textContent = error.message; }
@@ -1509,7 +1562,7 @@ function toggleReceptionType() {
 }
 elements.receptionForm.elements.tipo_recepcion.addEventListener('change', toggleReceptionType);
 elements.receptionForm.elements.concepto_envases.addEventListener('change', () => { syncContainerReturn(); syncContainerProperties(); });
-elements.receptionForm.elements.cliente_id.addEventListener('change', () => { if (isContainerReturn()) void loadReturnProducers(); });
+elements.receptionForm.elements.cliente_id.addEventListener('change', () => { if (isBuyerReturn()) void loadReturnBuyers(); else if (isContainerReturn()) void loadReturnProducers(); });
 elements.containerReturnLookup.addEventListener('click', () => { void lookupContainerReturn(); });
 byId('standardContainerLines').addEventListener('input', () => { syncAdministrativeNetContainerOptions(); syncContainerProperties(); });
 elements.receptionForm.addEventListener('change', (event) => {

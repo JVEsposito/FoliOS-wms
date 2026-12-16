@@ -105,8 +105,11 @@ class GeneradorEstadoCuentaEnvasesPdf
         ), []);
         $iniciado = false;
         $tablas = array_map(function (array $grupo): array {
-            $titulo = $grupo['codigo'] === null ? 'Sin productor asociado'
-                : ($grupo['nombre'] ?: 'Productor sin nombre').' · CSG '.$grupo['codigo'];
+            $titulo = match (true) {
+                $grupo['codigo'] === null => 'Sin productor asociado',
+                CompradorEnvases::esComprador($grupo['codigo']) => CompradorEnvases::rotulo($grupo['codigo'], $grupo['nombre']),
+                default => ($grupo['nombre'] ?: 'Productor sin nombre').' · CSG '.$grupo['codigo'],
+            };
             $rotulo = $this->pdf->envolver($titulo, 523, self::CUERPO);
             $filas = array_map(fn ($tipo) => [...$tipo, 'textos' => $this->pdf->envolver($tipo['nombre'], 225, self::CUERPO)], $grupo['tipos']);
             $altoRotulo = count($rotulo) * 10 + 2;
@@ -207,8 +210,7 @@ class GeneradorEstadoCuentaEnvasesPdf
         }
         $this->nuevaPagina($estado, $pagina, 'detalle_csg');
         foreach ($estado['detalle_csg'] as $grupo) {
-            $titulo = $grupo['codigo'] === null ? 'Sin productor asociado'
-                : 'CSG '.$grupo['codigo'].' · '.($grupo['nombre'] ?: 'Productor sin nombre');
+            $titulo = CompradorEnvases::rotulo($grupo['codigo'], $grupo['nombre']);
             $pagina['grupo'] = $titulo;
             $primero = $grupo['documentos'][0] ?? null;
             // El título del CSG nunca queda solo al pie de una hoja.

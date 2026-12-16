@@ -70,7 +70,10 @@ final class GeneradorCuentaEnvasesProductorXlsx
         $total = array_fill_keys(array_keys(self::TIPOS), 0);
         foreach ($grupos as $grupo) {
             $cabecera = $this->fila($datos, $plantillas['productor'], $fila++, [
-                'A' => $grupo['codigo'], 'B' => $grupo['nombre'] ?? ($grupo['codigo'] === null ? 'Sin productor asociado' : null),
+                // Un comprador sin CSG deja la columna CSG vacía y se identifica en la de productor.
+                'A' => CompradorEnvases::esComprador($grupo['codigo']) ? null : $grupo['codigo'],
+                'B' => CompradorEnvases::esComprador($grupo['codigo']) ? CompradorEnvases::rotulo($grupo['codigo'], $grupo['nombre'])
+                    : ($grupo['nombre'] ?? ($grupo['codigo'] === null ? 'Sin productor asociado' : null)),
             ]);
             $cabecera->setAttribute('ht', '30');
             $primera = $fila;

@@ -22,6 +22,13 @@ class DevolucionEnvasesController extends Controller
         return response()->json(['data' => $servicio->productores($cliente)])->header('Cache-Control', 'no-store, private');
     }
 
+    public function compradores(Cliente $cliente, ServicioDevolucionEnvases $servicio): JsonResponse
+    {
+        abort_unless(Gate::any(self::PERMISOS), 403);
+
+        return response()->json(['data' => $servicio->compradores($cliente)])->header('Cache-Control', 'no-store, private');
+    }
+
     public function salida(Request $request, ServicioDevolucionEnvases $servicio, ServicioTemporadaActiva $temporadaActiva): JsonResponse
     {
         abort_unless(Gate::any(self::PERMISOS), 403);

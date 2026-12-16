@@ -182,11 +182,15 @@
                     <label class="field" id="receptionSpeciesField"><span>Especie de la fruta *</span><select name="especie_validacion_id" required></select></label>
                     <label class="field is-hidden" id="containerEntryDateField"><span>Fecha de ingreso *</span><input name="fecha_ingreso" type="date" max="{{ now(config('app.operational_timezone'))->toDateString() }}" disabled><small>Disponible solo para ingresos documentales de envases.</small></label>
                     <label class="field is-hidden" id="containerConceptField"><span>Concepto de envases *</span><select name="concepto_envases"></select></label>
-                    <fieldset class="field field--span-2 container-return is-hidden" id="containerReturnFields"><legend>Devolución de un productor</legend>
-                        <small>Los envases que el productor devuelve abonan su cuenta con la propiedad con que salieron. Busca la guía de salida para precargar el productor y la propiedad.</small>
+                    <fieldset class="field field--span-2 container-return is-hidden" id="containerReturnFields"><legend id="containerReturnLegend">Devolución de un productor</legend>
+                        <small id="containerReturnHelp">Los envases que el productor devuelve abonan su cuenta con la propiedad con que salieron. Busca la guía de salida para precargar el productor y la propiedad.</small>
                         <div class="container-return__lookup"><label><span>Guía de salida que se devuelve</span><input name="devolucion_guia_salida" maxlength="80" autocomplete="off" placeholder="Ej.: 2324"></label><button class="secondary-button" type="button" id="containerReturnLookup">Buscar salida</button></div>
                         <p class="container-return__exit" id="containerReturnExit" aria-live="polite"></p>
-                        <label><span>Productor CSG que devuelve *</span><select name="devolucion_productor_csg_id"><option value="">Seleccionar productor</option></select></label>
+                        <label id="containerReturnProducer"><span>Productor CSG que devuelve *</span><select name="devolucion_productor_csg_id"><option value="">Seleccionar productor</option></select></label>
+                        {{-- Comprador de fruta comercial sin CSG: RUT y razón social; abona la cuenta del cliente igual que un productor. --}}
+                        <label class="is-hidden" data-container-return-buyer><span>RUT del comprador *</span><input name="devolucion_comprador_rut" maxlength="12" autocomplete="off" list="containerReturnBuyers" placeholder="76.123.456-0"></label>
+                        <label class="is-hidden" data-container-return-buyer><span>Razón social del comprador *</span><input name="devolucion_comprador_nombre" maxlength="150" autocomplete="off"></label>
+                        <datalist id="containerReturnBuyers"></datalist>
                         <label><span>Hora real del reingreso</span><input name="hora_ingreso" type="time"><small>Si la fecha es anterior a hoy, indica la hora en que reingresó el camión.</small></label>
                     </fieldset>
                     <label class="field" id="serviceField"><span>Servicio de fruta *</span><select name="tipo_servicio" required></select></label>

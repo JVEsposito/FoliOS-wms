@@ -142,6 +142,7 @@ Pueden existir movimientos asociados a:
 - compra;
 - arriendo;
 - devolución de envases de un productor (CSG);
+- devolución de envases de un comprador de fruta comercial sin CSG;
 - confirmación real de Validación MP;
 - guía de despacho;
 - anulación de guía;
@@ -149,6 +150,21 @@ Pueden existir movimientos asociados a:
 - ajustes expresamente autorizados.
 
 Romana conserva la cantidad declarada. Validación MP confirma la cantidad real y deja visible la diferencia.
+
+## Devolución de envases de un comprador sin CSG
+
+Los compradores de fruta comercial se llevan bins y después los devuelven a la planta, pero no tienen CSG. En Romana, el ingreso **Solo envases** tiene el concepto **Devolución de envases de comprador de fruta comercial (sin CSG)**. Antes se registraban como compra y quedaban como envases propios, sin abonar la cuenta del cliente.
+
+- **Datos del comprador:** RUT (validado y guardado sin puntos, `76123456-0`) y razón social (en mayúsculas). Se sugieren los compradores que ya devolvieron envases de ese cliente; al escribir un RUT conocido, se completa su última razón social.
+- **Guía de salida devuelta:** es opcional. **Buscar salida** encuentra guías de despacho de envases y destares del cliente, igual que en la devolución de productor, y también **despachos comerciales confirmados** (DC-* o N° de guía SII). Un DC precarga la razón social del destinatario y los envases, y advierte que ese despacho **no descontó envases de la cuenta del cliente**.
+- **Efecto:** es una devolución de envases como la de productor. Abona la cuenta del cliente (+) y la existencia (+) con la propiedad de cada envase. El control de fechas contra la salida es el mismo.
+- **Atribución:** el comprador viaja con la forma de un productor, con código «RUT 76.123.456-0» (`CompradorEnvases`), y aparece como **Comprador: RAZÓN SOCIAL (RUT)** en su propio grupo, nunca en «Sin productor asociado». Esto vale para:
+  - Kardex y Saldos;
+  - el estado de cuenta en PDF;
+  - el Excel por productor, donde la columna CSG queda vacía.
+- **Correcciones:** se hacen desde Romana, con la edición o la corrección de la recepción, que también permite cambiar el origen entre productor y comprador. **Corregir propiedad** y **Asociar devolución CSG** de Cuenta Envases no aplican a estas devoluciones y responden con un aviso.
+- **API:** `concepto_envases: devolucion` con `devolucion_origen: comprador`, `devolucion_comprador_rut` y `devolucion_comprador_nombre`. Sin origen se asume productor, como hasta ahora. Las sugerencias se obtienen con `GET /api/envases/devoluciones/compradores/{cliente}`.
+- **Pendiente:** al confirmar un despacho comercial no se descuentan envases. Si los bins salen por esa vía, la devolución del comprador sube el saldo del cliente.
 
 ## Préstamo interno de bins de planta
 

@@ -53,6 +53,10 @@ class ServicioCorreccionPropiedadEnvases
                 || $recepcion->concepto_envases === null) {
                 throw new ConflictoOperacion('Solo se corrigen ingresos de envases validados en la temporada activa.');
             }
+            if ($recepcion->esDevolucionComprador()) {
+                // Este diálogo asocia devoluciones por CSG; la de un comprador se corrige en Romana con su RUT.
+                throw new ConflictoOperacion('Esta devolución es de un comprador sin CSG: corrígela desde Romana (corrección de la recepción).');
+            }
             $conceptoAnterior = $recepcion->concepto_envases;
             if ($conceptoAnterior === $nuevo && $nuevo !== ConceptoEnvasesRomana::Devolucion) {
                 throw new ConflictoOperacion('La recepción ya tiene esa propiedad.');
