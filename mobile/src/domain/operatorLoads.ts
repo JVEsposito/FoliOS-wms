@@ -15,6 +15,16 @@ export type OperatorLoadFeed = {
   meta: { turno: { nombre: string; inicio_at: string; fin_at: string; zona_horaria: string } };
 };
 
+export function operatorLoadLabel(load: OperatorLoad, folioId?: string) {
+  const external = load.embarque?.numeros_externos.map((value) => value.trim()).filter(Boolean) ?? [];
+  if (folioId) {
+    const assigned = load.folios.find((folio) => folio.id === folioId)?.instructivo?.numero_externo?.trim();
+    if (assigned) return assigned;
+    if (external.length > 1) return load.numero_orden_externa?.trim() || load.codigo;
+  }
+  return external.join(' / ') || load.numero_orden_externa?.trim() || load.codigo;
+}
+
 export function isFinishedLoad(load: Pick<OperatorLoad, 'estado' | 'folios'>) {
   return ['cerrada', 'cancelada', 'retornada', 'retorno_parcial'].includes(load.estado)
     || (load.estado === 'despachada' && load.folios.length > 0

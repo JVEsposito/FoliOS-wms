@@ -3,9 +3,13 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { stripTypeScriptTypes } from 'node:module';
 
-const tasksUrl = `data:text/javascript,${encodeURIComponent(stripTypeScriptTypes(await readFile(new URL('../../mobile/src/domain/operationalTasks.ts', import.meta.url), 'utf8')))}`;
-const maneuverSource = stripTypeScriptTypes(await readFile(new URL('../../mobile/src/domain/operatorManeuver.ts', import.meta.url), 'utf8')).replace("from './operationalTasks'", `from ${JSON.stringify(tasksUrl)}`);
-const { buildOperatorManeuverAction, buildOperatorManeuverSequence } = await import(`data:text/javascript,${encodeURIComponent(maneuverSource)}`);
+const source = async (name) => stripTypeScriptTypes(await readFile(new URL(`../../mobile/src/domain/${name}.ts`, import.meta.url), 'utf8'));
+const url = (value) => `data:text/javascript,${encodeURIComponent(value)}`;
+const purposeUrl = url(await source('operatorTaskPurpose'));
+const withPurpose = (value) => value.replace("from './operatorTaskPurpose'", `from ${JSON.stringify(purposeUrl)}`);
+const tasksUrl = url(withPurpose(await source('operationalTasks')));
+const maneuverSource = withPurpose(await source('operatorManeuver')).replace("from './operationalTasks'", `from ${JSON.stringify(tasksUrl)}`);
+const { buildOperatorManeuverAction, buildOperatorManeuverSequence } = await import(url(maneuverSource));
 
 const component = await readFile(
     new URL('../../mobile/src/components/operator/OperatorTaskExecution.tsx', import.meta.url),

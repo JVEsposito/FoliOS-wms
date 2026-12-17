@@ -103,6 +103,15 @@ class Folio extends Model implements PerteneceATemporada
         return $this->hasOne(ReingresoFolioCamara::class, 'folio_pendiente_id');
     }
 
+    /** @return list<string> */
+    public static function relacionesCargaActual(string $ruta): array
+    {
+        return [
+            "{$ruta}.asignacionCargaActual.carga.embarque:id,carga_id",
+            "{$ruta}.asignacionCargaActual.carga.embarque.instructivos:id,embarque_id,numero_externo,orden",
+        ];
+    }
+
     public function asignacionCargaActual(): HasOne
     {
         // Gerencia replica este criterio en el EXISTS agregado de ServicioPanelGerencial::productos().

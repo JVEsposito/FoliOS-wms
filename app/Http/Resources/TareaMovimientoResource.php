@@ -83,6 +83,7 @@ class TareaMovimientoResource extends JsonResource
                             'folio' => $paso->relationLoaded('folio') && $paso->folio ? [
                                 'id' => $paso->folio->id,
                                 'numero_folio' => $paso->folio->numero_folio,
+                                'carga_actual' => CargaActualFolio::desde($paso->folio),
                             ] : null,
                             'origen' => $this->extremoDeTarea($paso, 'Origen'),
                             'destino' => $this->extremoDeTarea($paso, 'Destino'),
@@ -127,6 +128,7 @@ class TareaMovimientoResource extends JsonResource
             'folio' => $this->whenLoaded('folio', fn (): array => [
                 'id' => $this->folio->id,
                 'numero_folio' => $this->folio->numero_folio,
+                'carga_actual' => CargaActualFolio::desde($this->folio),
                 'tipo_bulto' => $this->folio->tipo_bulto->value,
                 'variedad' => $this->folio->variedad,
                 'calibre' => $this->folio->calibre,

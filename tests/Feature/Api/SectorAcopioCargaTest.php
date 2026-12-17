@@ -12,6 +12,7 @@ use App\Enums\TipoBulto;
 use App\Enums\TipoMovimiento;
 use App\Enums\TipoPlanOperacional;
 use App\Exceptions\ConflictoOperacion;
+use App\Http\Resources\TareaMovimientoResource;
 use App\Models\Camara;
 use App\Models\Carga;
 use App\Models\CargaFolio;
@@ -261,6 +262,13 @@ class SectorAcopioCargaTest extends TestCase
         foreach ($tareas as $tarea) {
             $this->assertContains($tarea->contexto['instructivo_embarque_id'], [$a->id, $b->id]);
             $this->assertStringContainsString('Instructivo F00', $tarea->instruccion);
+            $detalle = app(ServicioPlanesOperacionales::class)->cargarTarea($tarea);
+            $pallet = (new TareaMovimientoResource($detalle))->resolve(request())['folio'];
+            $this->assertSame($carga->codigo, $pallet['carga_actual']['codigo']);
+            $this->assertSame(
+                $tarea->contexto['instructivo_embarque_id'] === $a->id ? 'F001' : 'F002',
+                $pallet['carga_actual']['numero_externo'],
+            );
         }
         $this->assertSame(1, PlanOperacional::query()->where('referencia_id', $carga->id)->count());
     }

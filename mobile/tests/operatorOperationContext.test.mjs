@@ -6,7 +6,35 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 import { operatorTaskPurpose } from '../src/domain/operatorTaskPurpose.ts';
-import { isFinishedLoad, operatorLoadCounts, operatorLoadDate, operatorLoadPalletProgress } from '../src/domain/operatorLoads.ts';
+import { isFinishedLoad, operatorLoadCounts, operatorLoadDate, operatorLoadLabel, operatorLoadPalletProgress } from '../src/domain/operatorLoads.ts';
+
+test('usa el instructivo del pallet sin renombrar otras cargas ni cambiar el contexto', () => {
+  const carga_actual = { codigo: 'CAR-000265', numero_externo: ' LCC941- 27 ' };
+  const task = {
+    folio: { carga_actual },
+    plan: { tipo: 'concentracion_carga', titulo: 'Concentrar CAR-000265', motivo: 'CAR-0002650 y CAR-000034' },
+    maniobra: { titulo: 'Preparar CAR-000265' },
+    contexto: { acopio_carga: { carga_codigo: 'CAR-000265' } },
+  };
+  const purpose = operatorTaskPurpose(task);
+  assert.equal(purpose.palletLoad, 'LCC941- 27');
+  assert.equal(purpose.goal, 'Concentrar LCC941- 27');
+  assert.equal(purpose.heading, 'Preparar LCC941- 27');
+  assert.equal(purpose.step, 'Entregar directamente al acopio de LCC941- 27');
+  assert.equal(purpose.reason, 'CAR-0002650 y CAR-000034');
+  assert.equal(task.contexto.acopio_carga.carga_codigo, 'CAR-000265');
+  carga_actual.numero_externo = ' ';
+  assert.equal(operatorTaskPurpose(task).palletLoad, 'CAR-000265');
+});
+
+test('una carga con dos instructivos solo atribuye al pallet el que le corresponde', () => {
+  const load = { codigo: 'CAR-000265', embarque: { numeros_externos: ['LCC940', 'LCC941'] },
+    folios: [{ id: 'segundo', instructivo: { numero_externo: 'LCC941' } }] };
+  assert.equal(operatorLoadLabel(load), 'LCC940 / LCC941');
+  assert.equal(operatorLoadLabel(load, 'segundo'), 'LCC941');
+  assert.equal(operatorLoadLabel(load, 'sin-instructivo'), 'CAR-000265');
+  assert.equal(operatorLoadLabel({ ...load, embarque: null, numero_orden_externa: 'OE-9' }), 'OE-9');
+});
 
 test('el retiro de un bloqueador explica el despacho principal y los otros objetivos', () => {
   const context = operatorTaskPurpose({

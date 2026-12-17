@@ -145,7 +145,7 @@ export function OperatorTaskExecution({
             <Pressable accessibilityLabel="Volver a maniobras" disabled={busy} onPress={onBack} style={styles.wideBack}>
               <Text style={styles.wideBackText}>‹</Text>
             </Pressable>
-            <Text style={styles.wideTitle}>{task.maniobra?.titulo ?? purpose.goal}</Text>
+            <Text style={styles.wideTitle}>{purpose.heading}</Text>
             <OperatorStatusBadge label={moving ? 'EN EJECUCIÓN' : 'PREPARADA'} tone={moving ? 'success' : 'info'} />
           </View>
           <View testID="maneuver-wide-columns" style={styles.wideColumns}>
@@ -156,6 +156,7 @@ export function OperatorTaskExecution({
                 <Text style={styles.wideLabor}>
                   {purpose.label}{maneuverObjectiveCount(task) > 1 ? ' · ' + maneuverObjectiveCount(task) + ' objetivos' : ''}
                 </Text>
+                {purpose.palletLoad ? <Text style={styles.wideLabor}>Carga del pallet · {purpose.palletLoad}</Text> : null}
                 <Text style={styles.wideLabor}>Envase: {task.folio.envase || 'sin informar'}</Text>
                 <Text style={styles.wideRoute}>{operationalTaskOriginLabel(task)} → {action.destination}</Text>
               </View>
@@ -227,13 +228,14 @@ export function OperatorTaskExecution({
                 label={moving ? 'EN EJECUCIÓN' : 'PREPARADA'}
                 tone={moving ? 'success' : 'info'}
               />
-              <Text style={styles.headerManeuver}>{task.maniobra?.titulo ?? purpose.goal}</Text>
+              <Text style={styles.headerManeuver}>{purpose.heading}</Text>
             </View>
           </View>
 
           <View style={[styles.summary, compact && styles.summaryCompact]}>
             <SummaryCell label="Folio / pallet"><OperatorEntityCode prominent value={task.folio.numero_folio} /></SummaryCell>
             <SummaryCell label="Envase" value={task.folio.envase || 'Sin informar'} />
+            {purpose.palletLoad ? <SummaryCell label="Carga del pallet" value={purpose.palletLoad} /> : null}
             <SummaryCell label="Labor" value={purpose.label} />
             {maneuverObjectiveCount(task) > 1 ? (
               <SummaryCell label="Objetivos" value={String(maneuverObjectiveCount(task))} />

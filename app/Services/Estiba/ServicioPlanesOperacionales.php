@@ -840,6 +840,7 @@ class ServicioPlanesOperacionales
     {
         return [
             'folio:id,numero_folio,tipo_bulto,variedad,calibre,marca,exportadora,fecha_ingreso,datos_externos',
+            ...Folio::relacionesCargaActual('folio'),
             'camaraOrigen:id,nombre',
             'posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
             'camaraDestino:id,nombre',
@@ -853,6 +854,7 @@ class ServicioPlanesOperacionales
             'maniobraOperacional.ultimaDecisionArbitraje.ciclo:id,snapshot_version,created_at',
             'maniobraOperacional.pasos:id,maniobra_operacional_id,secuencia_maniobra,tipo_movimiento,tipo_paso_maniobra,estado,folio_id,camara_origen_id,posicion_origen_id,camara_destino_id,posicion_destino_id,instruccion,contexto',
             'maniobraOperacional.pasos.folio:id,numero_folio',
+            ...Folio::relacionesCargaActual('maniobraOperacional.pasos.folio'),
             'maniobraOperacional.pasos.camaraOrigen:id,nombre',
             'maniobraOperacional.pasos.posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
             'maniobraOperacional.pasos.camaraDestino:id,nombre',

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { bandNumberingLabel, cameraDisplayName, orderBandsForCamera } from '../domain/cameras';
 import { CameraPlan, OperationalBand, Position } from '../domain/estiba';
+import { palletLoadLabel } from '../domain/operatorTaskPurpose';
 import { colors } from '../theme/colors';
 import { operatorTheme as o } from '../theme/operatorTheme';
 import { font } from '../theme/typography';
@@ -231,7 +232,7 @@ function Cell({ highlighted, onPress, position, selected, suggested }: {
   const unclosed = position.folio?.registro_sin_cerrar ?? null;
   const items = position.folios?.length ?? 0;
   const folio = position.folio?.numero_folio ?? null;
-  const load = position.folio?.carga_actual && !unclosed ? position.folio.carga_actual.codigo : null;
+  const load = unclosed ? null : palletLoadLabel(position.folio?.carga_actual);
 
   const detail = unclosed
     ? `Sin cerrar · ${unclosed.temporada.codigo ?? 'otra temporada'}`
@@ -272,8 +273,7 @@ function Cell({ highlighted, onPress, position, selected, suggested }: {
         <Text numberOfLines={1} style={styles.cellStateBlocked}>Bloqueada</Text>
       ) : null}
       {load ? (
-        // Durante la carga importa más a qué CAR va el pallet que su variedad.
-        <Text numberOfLines={1} style={styles.loadCode}>{load}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`Carga ${load}`} style={styles.loadCode}>{load}</Text>
       ) : detail ? (
         <Text numberOfLines={1} style={[styles.cellDetail, unclosed && styles.cellDetailWarning]}>{detail}</Text>
       ) : null}

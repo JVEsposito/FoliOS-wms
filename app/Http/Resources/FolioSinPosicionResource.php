@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\EstadoCarga;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,16 +10,6 @@ class FolioSinPosicionResource extends JsonResource
     public function toArray(Request $request): array
     {
         $folio = $this->folio;
-        $asignacionCarga = $folio?->relationLoaded('asignacionCargaActual')
-            ? $folio->asignacionCargaActual
-            : null;
-        $carga = $asignacionCarga?->relationLoaded('carga')
-            ? $asignacionCarga->carga
-            : null;
-
-        if ($carga && ! in_array($carga->estado, EstadoCarga::visiblesEnOperacion(), true)) {
-            $carga = null;
-        }
 
         return [
             'id' => $folio->id,
@@ -72,13 +61,7 @@ class FolioSinPosicionResource extends JsonResource
                 'observacion' => $folio->material->observacion,
             ] : null,
             'ubicado_at' => $this->ubicado_at?->toAtomString(),
-            'carga_actual' => $carga ? [
-                'id' => $carga->id,
-                'codigo' => $carga->codigo,
-                'estado' => $carga->estado->value,
-                'prioridad' => $carga->prioridad->value,
-                'version' => $carga->version,
-            ] : null,
+            'carga_actual' => CargaActualFolio::desde($folio),
         ];
     }
 }

@@ -11,7 +11,7 @@ import {
 } from '../../domain/operationalTasks';
 import type { OperatorQueueItem, OperatorQueueSource } from '../../domain/operatorTaskQueue';
 import { operatorTaskPurpose } from '../../domain/operatorTaskPurpose';
-import { isFinishedLoad, type OperatorLoad } from '../../domain/operatorLoads';
+import { isFinishedLoad, operatorLoadLabel, type OperatorLoad } from '../../domain/operatorLoads';
 import { useOperatorLoadFeed } from '../../hooks/useOperatorLoadFeed';
 import type { OperationalTasksApi } from '../../services/operationalTasksApi';
 import { OperatorShiftDuties } from './OperatorShiftDuties';
@@ -83,8 +83,11 @@ export function OperatorTaskHome({
   const loads = (feed?.data ?? []).filter((load) => !isFinishedLoad(load));
   const staging = next?.task.contexto?.acopio_carga;
   const stagingLoad = staging && typeof staging === 'object' && 'carga_id' in staging ? staging.carga_id : null;
-  const nextLoad = next ? loads.find((load) => load.id === stagingLoad
-    || (next.task.destino_logico?.tipo === 'anden' && load.folios.some((folio) => folio.id === next.task.folio.id))) : undefined;
+  const nextLoad = next ? loads.find((load) => (
+    (!next.task.folio.carga_actual || next.task.folio.carga_actual.id === load.id)
+    && (load.id === stagingLoad || next.task.destino_logico?.tipo === 'anden')
+    && load.folios.some((folio) => folio.id === next.task.folio.id)
+  )) : undefined;
   const refresh = () => { onRefresh(); void refreshLoads(); };
 
   return (
@@ -158,7 +161,7 @@ export function OperatorTaskHome({
               {loadError ? <Text style={styles.heroHint}>{feed ? 'Última lectura disponible' : loadError}</Text> : null}
               {loads.slice(0, 3).map((load) => (
                 <View key={load.id} style={styles.loadRow}>
-                  <FolioIdentifier value={load.codigo} digits={3} style={styles.loadCode} />
+                  <Text style={styles.loadCode}>{operatorLoadLabel(load)}</Text>
                   <OperatorPalletProgress load={load} phase={load.camion_en_anden ? 'carguio' : 'separacion'} />
                 </View>
               ))}
@@ -187,6 +190,7 @@ function NextTaskCard({ busy, compact, item, load, loadStale, onOpen, showAction
 }) {
   const { task } = item;
   const purpose = operatorTaskPurpose(task);
+  const palletLoad = purpose.palletLoad ?? (load ? operatorLoadLabel(load, task.folio.id) : null);
   const paused = task.maniobra?.estado === 'pausada_discrepancia';
   const alternative = isArbitrationAlternative(task);
   // Solo se marca el estado cuando cambia lo que la persona puede hacer; «disponible» y
@@ -230,10 +234,10 @@ function NextTaskCard({ busy, compact, item, load, loadStale, onOpen, showAction
         <Text style={styles.heroMeta}>Envase: {task.folio.envase || 'sin informar'}</Text>
       </View>
 
-      {load ? <View style={styles.loadRow}>
-        <FolioIdentifier value={load.codigo} digits={3} style={styles.loadCode} />
-        <OperatorPalletProgress load={load} phase={task.contexto?.acopio_carga ? 'separacion' : 'carguio'} folioId={task.folio.id} />
-        {loadStale ? <Text style={styles.heroDetail}>Avance de la última lectura disponible.</Text> : null}
+      {palletLoad ? <View style={styles.loadRow}>
+        <Text style={styles.loadCode}>Carga del pallet · {palletLoad}</Text>
+        {load ? <OperatorPalletProgress load={load} phase={task.contexto?.acopio_carga ? 'separacion' : 'carguio'} folioId={task.folio.id} /> : null}
+        {load && loadStale ? <Text style={styles.heroDetail}>Avance de la última lectura disponible.</Text> : null}
       </View> : null}
 
       <View style={[styles.route, compact && styles.routeCompact]}>
@@ -371,6 +375,7 @@ function QueueRow({ busy, item, last, onOpen, suggestion }: {
         <OperatorPriorityBadge priority={task.prioridad} />
       </View>
       <Text numberOfLines={1} style={styles.queuePurpose}>{purpose.label}</Text>
+      {purpose.palletLoad ? <Text style={styles.loadCode}>Carga · {purpose.palletLoad}</Text> : null}
       <OperatorRouteLine
         label="Ruta"
         value={`${operationalTaskOriginLabel(task)} → ${suggestion ? `${suggestion} · propuesto` : operationalTaskDestinationLabel(task)}`}
