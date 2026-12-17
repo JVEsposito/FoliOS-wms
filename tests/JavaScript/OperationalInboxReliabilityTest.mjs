@@ -6,9 +6,10 @@ import test from 'node:test';
 const source = async (file) => stripTypeScriptTypes(await readFile(new URL(`../../mobile/src/domain/${file}.ts`, import.meta.url), 'utf8'), { mode: 'transform' });
 const url = (value) => `data:text/javascript,${encodeURIComponent(value)}`;
 const plannerUrl = url(await source('rollingPlanner'));
+const purposeUrl = url(await source('operatorTaskPurpose'));
 const { OperationalCameraPlans, candidateCameraIds } = await import(url((await source('operationalCameraPlans')).replace("from './rollingPlanner'", `from ${JSON.stringify(plannerUrl)}`)));
 const { OperationalActionGate, OperationalInboxReads } = await import(url(await source('operationalInboxConcurrency')));
-const { operationalTaskOriginLabel, operationalTaskDestinationLabel, canReleaseOperationalTask } = await import(url(await source('operationalTasks')));
+const { operationalTaskOriginLabel, operationalTaskDestinationLabel, canReleaseOperationalTask } = await import(url((await source('operationalTasks')).replace("from './operatorTaskPurpose'", `from ${JSON.stringify(purposeUrl)}`)));
 const deferred = () => { let resolve; const promise = new Promise((yes) => { resolve = yes; }); return { promise, resolve }; };
 const camera = (id, revision = 1) => ({ id, version_plano: 3, revision_reservas: revision });
 const snapshot = (...ids) => ({ camaras: ids.map((id) => camera(id)), tareas: [] });
@@ -120,4 +121,12 @@ test('un cambio de protección de banda invalida el plano aunque no cambie el st
     s.camaras[0].version_protecciones = 'otra-maniobra';
     await cache.load(s, [task()], fetch);
     assert.equal(calls, 2);
+});
+
+test('el acopio pendiente usa el instructivo únicamente para su carga', () => {
+    const pending = { folio: { carga_actual: { codigo: 'CAR-000265', numero_externo: 'LCC941-27' } },
+        contexto: { acopio_carga: { carga_codigo: 'CAR-000265' } } };
+    assert.match(operationalTaskDestinationLabel(pending), /Acopio de LCC941-27/);
+    pending.contexto.acopio_carga.carga_codigo = 'CAR-000266';
+    assert.match(operationalTaskDestinationLabel(pending), /Acopio de CAR-000266/);
 });
