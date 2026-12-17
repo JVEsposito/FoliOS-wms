@@ -74,3 +74,14 @@ test('la configuración del perfil prevalece y los temas locales requieren metad
     assert.deepEqual(officeThemes(asignado), ['light-professional', 'dark-industrial', 'dark-princess', 'light-garden', 'personal-prueba']);
     assert.equal(normalizeOfficeTheme('personal-prueba', asignado), 'personal-prueba');
 });
+
+test('la preferencia anterior pasa a Harry Potter solo cuando Oficina confirma el acceso', () => {
+    const antes = 'personal-slytherin';
+    const ahora = 'personal-harry-potter';
+    const identidad = (tema) => ({ temas_oficina: [tema], temas_oficina_personales: { [tema]: {} } });
+    assert.equal(officeThemes(identidad(antes)).includes(antes), false);
+    assert.equal(normalizeOfficeTheme(antes, identidad(antes)), 'dark-industrial');
+    assert.equal(normalizeOfficeTheme(antes, identidad(ahora)), ahora);
+    assert.equal(normalizeOfficeTheme(antes, { rol: 'administrador' }), 'dark-industrial');
+    assert.equal(normalizeOfficeTheme('personal-stitch', identidad('personal-stitch')), 'personal-stitch');
+});

@@ -22,12 +22,13 @@ final class CatalogoTemasOficina
     private const MARCADOR_WOFF2 = 'data:font/woff2;base64,__FOLIOS_TEMA_WOFF2__';
 
     private const ESTILOS_DE_PLANTA = [
-        'personal-slytherin' => [
-            'nombre' => 'Slytherin',
-            'color' => '#081f1b',
+        'personal-harry-potter' => [
+            'nombre' => 'Harry Potter',
+            'color' => '#101628',
             'claro' => false,
             'incluido' => true,
             'exclusivo' => true,
+            'clave_anterior' => 'personal-slytherin',
         ],
         'personal-gundam' => ['nombre' => 'Gundam RX-78-2', 'color' => '#101e37', 'claro' => true],
         'personal-omegamon-x' => ['nombre' => 'Omegamon X', 'color' => '#0d111b', 'claro' => false],
@@ -73,6 +74,25 @@ final class CatalogoTemasOficina
     ];
 
     private ?array $personales = null;
+
+    /** La lectura es virtual. Al editar se normaliza únicamente el tema del comando. */
+    public static function normalizarClavesExclusivas(array $catalogo, ?string $soloTema = null): array
+    {
+        foreach (self::ESTILOS_DE_PLANTA as $clave => $tema) {
+            $anterior = $tema['clave_anterior'] ?? null;
+            if ($anterior === null || ($soloTema !== null && $soloTema !== $clave) || ! array_key_exists($anterior, $catalogo)) {
+                continue;
+            }
+
+            // La entrada vigente prevalece incluso si es nula o inválida. Nunca se unen listas.
+            if (! array_key_exists($clave, $catalogo)) {
+                $catalogo[$clave] = ['usuario_ids' => $catalogo[$anterior]['usuario_ids'] ?? null];
+            }
+            unset($catalogo[$anterior]);
+        }
+
+        return $catalogo;
+    }
 
     /** @return array{nombre: string, color: string, claro: bool, archivos: list<string>} */
     public static function temaExclusivo(string $clave): array
@@ -265,9 +285,7 @@ final class CatalogoTemasOficina
         $this->personales = [];
         $directorio = Storage::disk('local')->path('temas-oficina');
         $catalogo = json_decode($this->leerArchivo("{$directorio}/catalogo.json") ?? '', true);
-        if (! is_array($catalogo)) {
-            $catalogo = [];
-        }
+        $catalogo = is_array($catalogo) ? self::normalizarClavesExclusivas($catalogo) : [];
         $temasDePlanta = array_fill_keys(array_keys(self::ESTILOS_DE_PLANTA), null);
         foreach ($catalogo + $temasDePlanta as $clave => $tema) {
             if (! preg_match('/\Apersonal-[a-z0-9-]{1,40}\z/', (string) $clave)) {

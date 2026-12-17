@@ -36,12 +36,15 @@ export function officeThemes(identity) {
         ...officePersonalThemes(identity),
     ];
     const installed = [...OFFICE_THEMES, ...Object.keys(identity?.temas_oficina_personales || {})];
-    return installed.filter((theme, index) => index < STANDARD_OFFICE_THEMES.length || additional.includes(theme));
+    // La identidad puede venir de una sesión guardada antes del cambio de tema.
+    return installed.filter((theme, index) => index < STANDARD_OFFICE_THEMES.length
+        || (theme !== 'personal-slytherin' && additional.includes(theme)));
 }
 
 export function normalizeOfficeTheme(value, identity) {
-    // Compatibilidad con la preferencia guardada antes de reemplazar el modo rosado.
+    // Las preferencias anteriores siguen sujetas a los permisos vigentes.
     if (value === 'dark-rose') value = 'dark-princess';
+    if (value === 'personal-slytherin') value = 'personal-harry-potter';
     if (officeThemes(identity).includes(value)) return value;
     // Un tema oscuro o personal que esta cuenta no tiene vuelve al oscuro común; uno claro, al claro.
     return /^personal-[a-z0-9-]+$/.test(value) || (OFFICE_THEMES.includes(value) && officeThemeColorScheme(value) === 'dark')

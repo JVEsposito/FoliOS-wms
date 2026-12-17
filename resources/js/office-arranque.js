@@ -57,12 +57,13 @@
             }),
         ];
     var personalThemes = themeIdentity?.temas_oficina_personales || {};
-    var allowed = [...themes, ...Object.keys(personalThemes)].filter(function (item, index) { return index < 2 || additional.includes(item); });
+    var allowed = [...themes, ...Object.keys(personalThemes)].filter(function (item, index) { return index < 2 || (item !== 'personal-slytherin' && additional.includes(item)); });
     var commonKey = 'estiba_wms_office_theme';
     var preferenceKey = administrator ? 'estiba_wms_office_admin_theme' : allowed.length > 2 ? 'estiba_wms_office_personal_theme' : commonKey;
     var theme = read(preferenceKey) || read(commonKey);
     var personalColor = null;
     if (theme === 'dark-rose') theme = 'dark-princess';
+    if (theme === 'personal-slytherin') theme = 'personal-harry-potter';
     if (!allowed.includes(theme)) {
         theme = /^personal-[a-z0-9-]+$/.test(theme) || (themes.includes(theme) && theme.startsWith('dark-')) ? 'dark-industrial' : 'light-professional';
     } else if (Object.hasOwn(personalThemes, theme)) {

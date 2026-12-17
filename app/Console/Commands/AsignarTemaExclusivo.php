@@ -82,6 +82,7 @@ abstract class AsignarTemaExclusivo extends Command
                 return self::FAILURE;
             }
 
+            $catalogo = CatalogoTemasOficina::normalizarClavesExclusivas($catalogo, $this->clave);
             if ($retirar) {
                 unset($catalogo[$this->clave]);
             } else {
