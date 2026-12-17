@@ -848,7 +848,7 @@ class ServicioPlanesOperacionales
             'responsable:id,name',
             'dispositivo:id,codigo,nombre',
             'reservaActiva:id,tarea_movimiento_id,bloqueo_tarea_id,bloqueo_posicion_id,estado,reservada_at,renovada_at,vence_at,version',
-            'maniobraOperacional:id,plan_operacional_id,estado,prioridad,candidate_key,titulo,secuencia_actual,costo_movimientos,beneficio_estimado,riesgo_operacional,responsable_user_id,dispositivo_id,version,contexto',
+            'maniobraOperacional:id,plan_operacional_id,estado,prioridad,candidate_key,titulo,secuencia_actual,costo_movimientos,beneficio_estimado,riesgo_operacional,responsable_user_id,dispositivo_id,version,contexto,created_at,asumida_at',
             'maniobraOperacional.objetivos:id,tipo,estado,prioridad,titulo,motivo',
             'maniobraOperacional.ultimaDecisionArbitraje',
             'maniobraOperacional.ultimaDecisionArbitraje.ciclo:id,snapshot_version,created_at',

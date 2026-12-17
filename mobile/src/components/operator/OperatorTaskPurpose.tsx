@@ -10,6 +10,7 @@ export function OperatorTaskPurpose({ task }: { task: OperationalTask }) {
   return (
     <View style={styles.panel}>
       <Text style={styles.caption}>PARA QUÉ ES ESTE MOVIMIENTO</Text>
+      {task.fechas_maniobra?.resumen ? <Text style={styles.reason}>{task.fechas_maniobra.resumen}</Text> : null}
       <Text accessibilityRole="header" style={styles.title}>{purpose.label}</Text>
       <Text style={styles.goal}>{purpose.goal}</Text>
       {purpose.reason ? <Text style={styles.reason}>{purpose.reason}</Text> : null}

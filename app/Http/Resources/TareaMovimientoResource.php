@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\EstadoCustodiaTemporal;
 use App\Enums\EstadoTareaMovimiento;
 use App\Models\TareaMovimiento;
+use App\Services\Estiba\FechasManiobra;
 use App\Services\InspeccionSag\ServicioRetencionesLoteSag;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -172,6 +173,7 @@ class TareaMovimientoResource extends JsonResource
             'contexto' => $this->relationLoaded('folio') && $this->folio
                 ? [...($this->contexto ?? []), 'formato' => $this->folio->datos_externos['envase'] ?? null]
                 : ($this->contexto ?? []),
+            'fechas_maniobra' => FechasManiobra::para($this->resource),
             'asumida_at' => $this->asumida_at?->toAtomString(),
             'iniciada_at' => $this->iniciada_at?->toAtomString(),
             'completada_at' => $this->completada_at?->toAtomString(),

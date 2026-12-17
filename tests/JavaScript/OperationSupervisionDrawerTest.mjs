@@ -24,6 +24,7 @@ test('normaliza el detalle completo de supervisión sin publicar UUID de conflic
     const model = buildManeuverSupervisionModel({
         maniobra_id: 'uuid-maniobra',
         titulo: 'Mover pallet a despacho',
+        fechas_maniobra: { resumen: 'Asignada 16-12-2026 23:45 · Creada 16-12-2026 19:00' },
         decision: 'excluida_conflicto',
         estado: 'pendiente',
         prioridad: 'alta',
@@ -146,6 +147,7 @@ test('normaliza el detalle completo de supervisión sin publicar UUID de conflic
     assert.equal(model.decision, 'Excluida por conflicto');
     assert.equal(model.currentStep.route, 'Cámara de tránsito 07 · B02-P04-N1 → Andén de despacho 2');
     assert.equal(model.assignment.device, 'Tablet cámara norte');
+    assert.equal(model.assignment.dates, 'Asignada 16-12-2026 23:45 · Creada 16-12-2026 19:00');
     assert.deepEqual(model.conflicts, ['Posición física compartida con otra maniobra']);
     assert.equal(model.explanation.available, true);
     assert.equal(model.explanation.factor, 'Conflicto de recursos');

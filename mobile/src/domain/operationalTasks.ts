@@ -165,6 +165,11 @@ export type OperationalTask = {
   reserva: OperationalTaskReservation | null;
   instruccion: string | null;
   contexto: Record<string, unknown>;
+  fechas_maniobra?: {
+    creada_at: string | null;
+    asignada_at: string | null;
+    resumen: string;
+  } | null;
   asumida_at: string | null;
   iniciada_at: string | null;
   completada_at: string | null;
