@@ -1,0 +1,238 @@
+/* Slytherin · una sola ilustración privada y un ribete de bufanda en verde y plata. */
+@media screen {
+    :root[data-office-personal-theme="personal-slytherin"] {
+        color-scheme: dark;
+        --bg: #081f1b;
+        --deep: #0c2c25;
+        --panel: #12372f;
+        --raised: #1c453a;
+        --soft: #274e43;
+        --line: #609687;
+        --line-soft: #335f53;
+        --border: var(--line);
+        --input-border: #82ac9f;
+        --text: #edf8f3;
+        --text-strong: #f8fcfa;
+        --text-secondary: #cee3dc;
+        --text-subtle: #accfc3;
+        --muted: var(--text-subtle);
+        --header-bg: var(--deep);
+        --subnav-bg: var(--panel);
+        --surface-muted: #163e34;
+        --surface-hover: #235345;
+        --surface-selected: #225849;
+        --input-bg: #092921;
+        --table-head: #1b493d;
+        --row-bg: var(--panel);
+        --row-alt: #163e35;
+        --row-hover: var(--surface-hover);
+        --button-secondary: #204c40;
+        --button-secondary-hover: #2b6150;
+        --icon-surface: var(--surface-muted);
+        --primary: #92e8bb;
+        --primary-hover: #bcf5d7;
+        --on-primary: #082a20;
+        --accent: var(--primary);
+        --focus-ring: #e0ebee;
+        --selection-bg: #92e8bb47;
+        --green: #a2f5b1;
+        --amber: #ffd38f;
+        --red: #ffabb3;
+        --success-text: var(--green);
+        --success-bg: #174528;
+        --warning-text: var(--amber);
+        --warning-bg: #49351e;
+        --danger-text: var(--red);
+        --danger-bg: #4a242c;
+        --info-text: #bce7fa;
+        --info-bg: #193f50;
+        --seal: var(--warning-text);
+        --seal-bg: var(--warning-bg);
+        --critical-fill: var(--danger-text);
+        --on-critical-fill: #320d14;
+        --corporate-navy: var(--deep);
+        --corporate-canvas: var(--bg);
+        --corporate-card: var(--panel);
+        --corporate-border: var(--line-soft);
+        --corporate-text: var(--text);
+        --corporate-text-muted: var(--muted);
+        --corporate-blue: #9fe5cd;
+        --corporate-blue-dark: #146048;
+        --corporate-orange: #ffc391;
+        --corporate-gold: var(--amber);
+        --corporate-shadow: 0 4px 18px #02130e40;
+        --corporate-shadow-raised: 0 16px 44px #02130e80;
+        --cyan: var(--corporate-blue);
+        --cyan-light: var(--info-text);
+        --frost: var(--corporate-blue);
+        --frost-strong: var(--info-text);
+        --brand-gradient: linear-gradient(125deg, var(--deep), #175744);
+        --kpi-surface: #153e33;
+        --logo-bg: var(--deep);
+        --logo-border: var(--line);
+        --series-product: var(--primary);
+        --series-material: #c2d6f1;
+        --chart-grid: var(--line-soft);
+        --chart-text: var(--text-secondary);
+        --chart-tooltip-bg: var(--raised);
+        --chart-tooltip-border: var(--line);
+        --area-operacion-ink: var(--primary);
+        --area-operacion-text: var(--text);
+        --area-operacion-tint: var(--surface-muted);
+        --area-operacion-line: var(--line);
+        --area-operacion-bright: var(--primary);
+        --slytherin-arte: url("data:image/webp;base64,__FOLIOS_TEMA_WEBP__");
+        --slytherin-plata: #d1dfe1;
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-office-shell {
+        --shell-navy: var(--deep);
+        --shell-navy-hover: var(--surface-hover);
+        --shell-strong: var(--text-strong);
+        --shell-ink: var(--text);
+        --shell-muted: var(--text-secondary);
+        --shell-faint: var(--text-subtle);
+        --shell-line: var(--line);
+        --shell-gajo: var(--line-soft);
+        --shell-active-bg: var(--surface-selected);
+        --shell-active-ink: var(--text-strong);
+        --shell-active-gajo: var(--primary);
+        --shell-focus: var(--primary);
+        --eui-shell-frost: var(--corporate-blue-dark);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-office-header {
+        background: linear-gradient(105deg, #08251e, #144b3a);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-office-header::after {
+        height: 3px;
+        background: repeating-linear-gradient(115deg, #52977c 0 28px, var(--slytherin-plata) 28px 38px);
+        pointer-events: none;
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-office-sidebar {
+        background: linear-gradient(165deg, #103d30, var(--deep) 55%, #0a241f);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-office-sidebar :is(.estiba-office-area, .estiba-office-offices a).is-active {
+        background: var(--surface-selected);
+        color: var(--text-strong);
+        box-shadow: inset 3px 0 var(--slytherin-plata);
+    }
+
+    /* En las oficinas sin cabecera ilustrada la serpiente acompaña al menú. */
+    :root[data-office-personal-theme="personal-slytherin"] .office-app:not(:has([data-folios-masthead], .operation-now-command__title)) .estiba-office-theme-art {
+        display: block;
+        flex: 0 0 clamp(72px, 12vh, 122px);
+        margin-block-start: auto;
+        background: var(--slytherin-arte) center / contain no-repeat;
+        pointer-events: none;
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .estiba-ui {
+        --eui-color-navy: var(--deep);
+        --eui-color-navy-hover: var(--surface-hover);
+        --eui-color-on-navy-muted: var(--text-secondary);
+        --eui-color-canvas: var(--corporate-canvas);
+        --eui-color-surface: var(--corporate-card);
+        --eui-color-subtle: var(--surface-muted);
+        --eui-color-border: var(--line);
+        --eui-color-border-soft: var(--line-soft);
+        --eui-color-input-border: var(--input-border);
+        --eui-color-text: var(--text);
+        --eui-color-text-secondary: var(--text-secondary);
+        --eui-color-muted: var(--text-subtle);
+        --eui-color-primary: var(--primary);
+        --eui-color-primary-hover: var(--primary-hover);
+        --eui-color-on-primary: var(--on-primary);
+        --eui-color-selected: var(--surface-selected);
+        --eui-color-focus: var(--focus-ring);
+        --eui-color-disabled-surface: var(--soft);
+        --eui-color-disabled-text: var(--text-subtle);
+        --eui-color-frost: var(--frost);
+        --eui-color-frost-strong: var(--frost-strong);
+        --eui-color-frost-bright: var(--frost);
+        --eui-signal-neutral-text: var(--text-subtle);
+        --eui-signal-neutral-surface: var(--surface-muted);
+        --eui-signal-neutral-border: var(--line);
+        --eui-signal-info-text: var(--info-text);
+        --eui-signal-info-surface: var(--info-bg);
+        --eui-signal-success-text: var(--success-text);
+        --eui-signal-success-surface: var(--success-bg);
+        --eui-signal-warning-text: var(--warning-text);
+        --eui-signal-warning-surface: var(--warning-bg);
+        --eui-signal-critical-text: var(--danger-text);
+        --eui-signal-critical-surface: var(--danger-bg);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .office-app :is([data-folios-masthead], .operation-now-command__title) {
+        --ancho-serpiente: clamp(136px, 17vw, 210px);
+        position: relative;
+        min-block-size: 154px;
+        padding-inline-end: calc(var(--ancho-serpiente) + 34px);
+        border-color: var(--line);
+        background:
+            linear-gradient(90deg, var(--deep) 0%, transparent 83%),
+            linear-gradient(115deg, transparent 0 75%, #d1dfe110 75% 77%, transparent 77% 78%, #d1dfe110 78% 80%, transparent 80%),
+            radial-gradient(ellipse at 92% 85%, #24674d, transparent 70%),
+            var(--deep) !important;
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .office-theme-mascots {
+        position: absolute;
+        inset-inline-end: 16px;
+        inset-block: 10px;
+        display: block;
+        inline-size: var(--ancho-serpiente);
+        background: var(--slytherin-arte) center / contain no-repeat;
+        pointer-events: none;
+        user-select: none;
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .operation-now .operation-now-command {
+        grid-template-areas: "title title title" "state date actions";
+        padding: 0 18px 14px;
+        border-color: var(--line);
+        background: var(--panel);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .operation-now-command__title {
+        display: grid;
+        align-content: center;
+        margin-inline: -18px;
+        padding-block: 18px;
+        padding-inline-start: 18px;
+        border-block-end: 1px solid var(--line-soft);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .office-app :is(button, a).primary-button {
+        border-color: var(--primary);
+        background: var(--primary);
+        color: var(--on-primary);
+    }
+
+    :root[data-office-personal-theme="personal-slytherin"] .office-app :is(button, a).primary-button:hover:not(:disabled) {
+        background: var(--primary-hover);
+    }
+
+    @media (max-width: 760px) {
+        :root[data-office-personal-theme="personal-slytherin"] .operation-now .operation-now-command {
+            grid-template-areas: "title title" "date actions" "state state";
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+    }
+
+    @media (max-width: 600px) {
+        :root[data-office-personal-theme="personal-slytherin"] .office-app :is([data-folios-masthead], .operation-now-command__title) {
+            padding-inline-end: 18px;
+            padding-block-end: 98px;
+        }
+
+        :root[data-office-personal-theme="personal-slytherin"] .office-theme-mascots {
+            inset-block: auto 10px;
+            inset-inline-end: 8px;
+            block-size: 84px;
+        }
+    }
+}

@@ -26,6 +26,8 @@ incorrecto no cambia ninguna asignación.
 
 El comando guarda sus IDs en `storage/app/private/temas-oficina/catalogo.json`, bajo
 `personal-stitch.usuario_ids`. La lista completa reemplaza la asignación anterior.
+Para agregar cuentas conservando las anteriores, usa
+`php artisan oficina:tema-stitch --agregar cuenta@empresa.cl`.
 Los correos no se incorporan al código fuente. Cambiar el correo de una cuenta no cambia
 la concesión porque el permiso se liga al ID.
 

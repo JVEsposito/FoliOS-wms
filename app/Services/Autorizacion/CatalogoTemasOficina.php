@@ -22,6 +22,13 @@ final class CatalogoTemasOficina
     private const MARCADOR_WOFF2 = 'data:font/woff2;base64,__FOLIOS_TEMA_WOFF2__';
 
     private const ESTILOS_DE_PLANTA = [
+        'personal-slytherin' => [
+            'nombre' => 'Slytherin',
+            'color' => '#081f1b',
+            'claro' => false,
+            'incluido' => true,
+            'exclusivo' => true,
+        ],
         'personal-gundam' => ['nombre' => 'Gundam RX-78-2', 'color' => '#101e37', 'claro' => true],
         'personal-omegamon-x' => ['nombre' => 'Omegamon X', 'color' => '#0d111b', 'claro' => false],
         'personal-mugiwara' => ['nombre' => 'Mugiwara', 'color' => '#071c28', 'claro' => false],
@@ -65,6 +72,33 @@ final class CatalogoTemasOficina
     ];
 
     private ?array $personales = null;
+
+    /** @return array{nombre: string, color: string, claro: bool, archivos: list<string>} */
+    public static function temaExclusivo(string $clave): array
+    {
+        $tema = self::ESTILOS_DE_PLANTA[$clave] ?? null;
+        if (! ($tema['exclusivo'] ?? false)) {
+            throw new \InvalidArgumentException('El tema indicado no es exclusivo.');
+        }
+
+        return [
+            'nombre' => $tema['nombre'],
+            'color' => $tema['color'],
+            'claro' => $tema['claro'],
+            'archivos' => array_values(array_filter([
+                $clave.'.css', $clave.'.'.($tema['formato'] ?? 'webp'),
+                $tema['fondo'] ?? null, $tema['fuente'] ?? null,
+                ...array_values($tema['ilustraciones'] ?? []),
+            ])),
+        ];
+    }
+
+    public static function idsExclusivosValidos(mixed $ids): bool
+    {
+        return is_array($ids) && array_is_list($ids) && $ids !== []
+            && count(array_filter($ids, fn (mixed $id): bool => (is_int($id) && $id > 0)
+                || (is_string($id) && preg_match('/\A[1-9][0-9]*\z/', $id)))) === count($ids);
+    }
 
     public function catalogo(): array
     {
@@ -245,9 +279,7 @@ final class CatalogoTemasOficina
             $exclusivo = ($temaPlanta['exclusivo'] ?? false) || array_key_exists('usuario_ids', (array) $tema);
             $usuarioIds = $tema['usuario_ids'] ?? [];
             // La ausencia o un valor inválido no convierte un tema exclusivo en uno compartido.
-            if ($exclusivo && (! is_array($usuarioIds) || ! array_is_list($usuarioIds) || $usuarioIds === []
-                || count(array_filter($usuarioIds, fn (mixed $id): bool => (is_int($id) && $id > 0)
-                    || (is_string($id) && preg_match('/\A[1-9][0-9]*\z/', $id)))) !== count($usuarioIds))) {
+            if ($exclusivo && ! self::idsExclusivosValidos($usuarioIds)) {
                 continue;
             }
             $formato = $temaPlanta['formato'] ?? 'webp';
