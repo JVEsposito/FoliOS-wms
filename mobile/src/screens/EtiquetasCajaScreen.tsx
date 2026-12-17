@@ -7,7 +7,7 @@ import { FieldHeader } from '../components/field/FieldHeader';
 import { AuthSession } from '../domain/estiba';
 import {
   BoxLabelDraft, BoxLabelFieldDefinition, BoxLabelLine, BoxLabelPrint, BoxLabelProfile, BoxLabelTemplate,
-  buildPrintRequest, correctedKeys, draftLines, isVersionConflict, needsReprintReason, printFingerprint, totalLabels, validLines,
+  buildPrintRequest, correctedKeys, draftLines, ipPrintProfiles, isVersionConflict, needsReprintReason, printFingerprint, totalLabels, validLines,
 } from '../domain/etiquetasCaja';
 import {
   createBoxLabelPrint, getBoxLabelDraft, listBoxLabelPrints, listBoxLabelProfiles, listBoxLabelTemplates, reportBoxLabelPrint, searchBoxLabelFolio,
@@ -49,7 +49,7 @@ export function EtiquetasCajaScreen({ auth, baseUrl, onLogout }: Props) {
     setBusy(true);
     try {
       const [catalog, available, saved] = await Promise.all([
-        listBoxLabelTemplates(baseUrl, auth.token), listBoxLabelProfiles(baseUrl, auth.token), loadPrinterConfiguration(deviceId),
+        listBoxLabelTemplates(baseUrl, auth.token), listBoxLabelProfiles(baseUrl, auth.token).then(ipPrintProfiles), loadPrinterConfiguration(deviceId),
       ]);
       const active = catalog.data.filter((t) => t.activo !== false);
       setTemplates(active);

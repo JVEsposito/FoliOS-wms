@@ -38,11 +38,21 @@ El diseño se define en código, no en la plantilla. El único disponible hoy es
 
 ## Impresión
 
+- **Oficina: NiceLabel (.nlbl), como en Bodega.** Es el archivo por defecto. Se abre en NiceLabel o ZebraDesigner y se imprime con el driver de la impresora del perfil (Zebra ZT231 o Bixolon SLP-TX400).
+  - Cada línea del folio es un **formato** y la cantidad va en su nombre (`Linea-1-CSG-116078-XLD-60-etiquetas`); al imprimir se indica esa cantidad. Así no se crean cientos de formatos.
+  - Los textos son editables en NiceLabel y el Code 128 es nativo.
+  - El **DataMatrix** (ECC 200, de 10×10 a 26×26) lo calcula FoliOS y se dibuja con rectángulos, como el logo Agrorosario de Bodega. Su lectura está verificada con un lector independiente.
+  - El documento es apaisado (100 × 50 mm). Antes de la primera impresión, revisa la orientación y el papel en las propiedades del documento o de la impresora.
+- **ZPL** sigue disponible en el selector y en el historial (`?formato=zpl`).
+- **Perfiles:** NiceLabel acepta cualquier perfil activo. La tablet solo ofrece perfiles ZPL o BPL-Z para la impresión por IP.
+
+### ZPL
+
 - Se usan los perfiles de impresora de Materiales con lenguaje ZPL. Bixolon usa la emulación ZPL (`bpl-z`).
 - El diseño se escala al tamaño del perfil. En un perfil vertical (rollo de 50 mm) se gira 90°.
 - Cada línea sale como un bloque `^XA … ^PQn ^XZ`, donde `n` es la cantidad de cajas.
 - Límites: hasta 500 etiquetas por línea, 50 líneas y 1.000 etiquetas por trabajo.
-- En la tablet se envía por IP al puerto RAW de la impresora. En Oficina se descarga el `.zpl`.
+- En la tablet se envía por IP al puerto RAW de la impresora. En Oficina se descarga el `.zpl` si se elige ZPL en el selector.
 - No hay PDF en esta versión.
 
 ## Oficina
@@ -97,6 +107,7 @@ POST /api/etiquetas-caja/impresiones                         {operacion_id, foli
                                                               motivo_reimpresion?, guardar_valores_plantilla?,
                                                               etiquetas: [{indice, cantidad, campos{…}}]} → {data, zpl}
 GET  /api/etiquetas-caja/impresiones?folio_id=               últimos 50 trabajos
+GET  /api/etiquetas-caja/impresiones/{impresion}/archivo?formato=nlbl|zpl   descarga en NiceLabel o ZPL
 GET  /api/etiquetas-caja/impresiones/{impresion}/zpl         descarga del .zpl
 POST /api/etiquetas-caja/impresiones/{impresion}/resultado   {resultado: enviado|fallido, mensaje?} (tablet)
 ```

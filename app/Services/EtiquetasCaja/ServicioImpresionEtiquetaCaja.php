@@ -59,8 +59,9 @@ class ServicioImpresionEtiquetaCaja
             $this->guardia->asegurar($folio);
             $plantilla = PlantillaEtiquetaCaja::query()->where('activo', true)->lockForUpdate()->find($datos['plantilla_id'])
                 ?? throw ValidationException::withMessages(['plantilla_id' => 'Elige una plantilla activa.']);
-            $perfil = PerfilImpresionEtiqueta::query()->where('activo', true)->whereIn('lenguaje', ['zpl', 'bpl-z'])->find($datos['perfil_id'])
-                ?? throw ValidationException::withMessages(['perfil_id' => 'Elige un perfil de impresora Zebra o Bixolon activo.']);
+            // NiceLabel usa el driver de cualquier perfil; la tablet elige solo perfiles ZPL para la impresión IP.
+            $perfil = PerfilImpresionEtiqueta::query()->where('activo', true)->find($datos['perfil_id'])
+                ?? throw ValidationException::withMessages(['perfil_id' => 'Elige un perfil de impresora activo.']);
 
             $borrador = $this->campos->borrador($folio, $plantilla);
             if (! hash_equals($borrador['version'], $datos['version'])) {

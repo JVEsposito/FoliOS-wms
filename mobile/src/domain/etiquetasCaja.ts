@@ -3,7 +3,7 @@
 export type BoxLabelFields = Record<string, string>;
 export type BoxLabelFieldDefinition = { clave: string; etiqueta: string; de_plantilla: boolean };
 export type BoxLabelTemplate = { id: string; codigo: string; nombre: string; diseno?: string; activo?: boolean; valores?: BoxLabelFields };
-export type BoxLabelProfile = { id: string; codigo: string; nombre: string; fabricante?: string; dpi: number; ancho_mm: number; alto_mm: number; orientacion?: string };
+export type BoxLabelProfile = { id: string; codigo: string; nombre: string; fabricante?: string; lenguaje?: string; dpi: number; ancho_mm: number; alto_mm: number; orientacion?: string };
 export type BoxLabelFolio = { id: string; numero_folio: string; cantidad_cajas?: number; cliente?: string | null; variedad?: string | null };
 export type BoxLabelDraft = {
   folio: BoxLabelFolio & { cantidad_cajas: number };
@@ -90,4 +90,9 @@ export function needsReprintReason(error: { status?: number; message?: string })
 
 export function isVersionConflict(error: { status?: number; message?: string }): boolean {
   return error.status === 409 && /El folio cambi[oó]/.test(error.message ?? '');
+}
+
+/** La tablet envía ZPL por IP: solo sirven perfiles ZPL (Zebra, o Bixolon en emulación BPL-Z). */
+export function ipPrintProfiles<T extends { lenguaje?: string }>(profiles: T[]): T[] {
+  return profiles.filter((profile) => profile.lenguaje === 'zpl' || profile.lenguaje === 'bpl-z');
 }

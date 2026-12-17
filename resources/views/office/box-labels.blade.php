@@ -41,6 +41,11 @@
                 <label>Folio <input id="boxLabelFolio" name="folio" inputmode="numeric" autocomplete="off" required placeholder="700006795"></label>
                 <label>Plantilla <select id="boxLabelTemplate"></select></label>
                 <label>Impresora <select id="boxLabelProfile"></select></label>
+                {{-- Igual que Bodega: NiceLabel se abre en NiceLabel/ZebraDesigner con el driver de la impresora. --}}
+                <label>Archivo <select id="boxLabelFormat">
+                    <option value="nlbl">NiceLabel (.nlbl)</option>
+                    <option value="zpl">ZPL (.zpl)</option>
+                </select></label>
                 <button class="primary-button" type="submit">Buscar</button>
             </form>
 

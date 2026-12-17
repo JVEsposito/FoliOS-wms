@@ -318,9 +318,9 @@ class EtiquetasCajaApiTest extends TestCase
 
         $perfiles = collect($this->sesion($tarjador)->getJson('/api/etiquetas-caja/perfiles')->assertOk()->json('data'))->keyBy('codigo');
         $this->assertSame(203, $perfiles['ZEBRA-100X50']['dpi']);
-        $this->assertArrayNotHasKey('PDF-A4', $perfiles->all());
+        // NiceLabel imprime con el driver de cualquier perfil activo; la tablet filtra los ZPL para la impresión IP.
+        $this->assertSame('pdf', $perfiles['PDF-A4']['lenguaje']);
         $this->assertArrayNotHasKey('BIX-INACTIVO', $perfiles->all());
-        $this->assertSame([], $perfiles->reject(fn ($p) => in_array($p['lenguaje'], ['zpl', 'bpl-z'], true))->all());
         $vista = $this->sesion($tarjador)->postJson('/api/etiquetas-caja/vista-previa', ['diseno' => 'caja_exportacion',
             'campos' => ['ggn' => '1234567890123', 'codigo' => '700006795']])->assertOk()
             ->assertJsonPath('data.ancho_mm', 100)->assertJsonPath('data.alto_mm', 50)->json('data.elementos');
@@ -349,6 +349,28 @@ class EtiquetasCajaApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.resultado_envio', 'enviado');
         $this->assertNull(ImpresionEtiquetaCaja::query()->sole()->mensaje_envio);
         $this->sesion()->postJson("/api/etiquetas-caja/impresiones/{$id}/resultado", ['resultado' => 'impreso'])->assertUnprocessable();
+    }
+
+    public function test_descarga_la_generacion_en_nicelabel_o_zpl_con_cualquier_perfil_activo(): void
+    {
+        $oficina = PerfilImpresionEtiqueta::create(['codigo' => 'OFICINA-NLBL', 'nombre' => 'Bixolon oficina', 'fabricante' => 'Bixolon',
+            'modelo' => 'SLP-TX400', 'lenguaje' => 'pdf', 'dpi' => 203, 'ancho_mm' => 100, 'alto_mm' => 50, 'activo' => true]);
+        $id = $this->sesion()->postJson('/api/etiquetas-caja/impresiones', [...$this->pedido(), 'perfil_id' => $oficina->id])->assertCreated()->json('data.id');
+
+        $nlbl = $this->sesion()->get("/api/etiquetas-caja/impresiones/{$id}/archivo?formato=nlbl")->assertOk();
+        $this->assertStringContainsString('etiquetas-caja-700006795.nlbl', (string) $nlbl->headers->get('content-disposition'));
+        $this->assertStringStartsWith("PK\x03\x04", $nlbl->getContent());
+        $ruta = tempnam(sys_get_temp_dir(), 'nlbl');
+        file_put_contents($ruta, $nlbl->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($ruta) === true);
+        $this->assertSame('Formats/Linea-1-CSG-116078-XLD-60-etiquetas', $zip->getNameIndex(0));
+        $zip->close();
+        unlink($ruta);
+        $zpl = $this->sesion()->get("/api/etiquetas-caja/impresiones/{$id}/archivo?formato=zpl")->assertOk();
+        $this->assertStringContainsString('etiquetas-caja-700006795.zpl', (string) $zpl->headers->get('content-disposition'));
+        $this->assertStringStartsWith('^XA', $zpl->getContent());
+        $this->sesion()->getJson("/api/etiquetas-caja/impresiones/{$id}/archivo?formato=pdf")->assertUnprocessable();
     }
 
     public function test_respuestas_http_de_conflicto_y_validacion(): void
