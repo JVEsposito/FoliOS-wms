@@ -55,6 +55,7 @@ final class CatalogoTemasOficina
             'formato_fondo' => 'png',
             'fondo_incluido' => true,
             'ilustraciones' => [
+                '__FOLIOS_TEMA_STITCH_ISLA__' => 'personal-stitch-isla.webp',
                 '__FOLIOS_TEMA_STITCH_SALUDO__' => 'personal-stitch-saludo.png',
                 '__FOLIOS_TEMA_STITCH_ASOMADO__' => 'personal-stitch-asomado.png',
                 '__FOLIOS_TEMA_STITCH_DESCANSO__' => 'personal-stitch-descanso.png',

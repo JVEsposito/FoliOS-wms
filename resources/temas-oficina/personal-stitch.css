@@ -1,4 +1,4 @@
-/* Stitch · Experimento 626. Hoja privada; la autorización se resuelve por usuario en el servidor. */
+/* Stitch · Experimento 626 · Noche en la isla. Hoja privada; la autorización se resuelve por usuario en el servidor. */
 @media screen {
     :root[data-office-personal-theme="personal-stitch"] {
         color-scheme: dark;
@@ -71,7 +71,7 @@
         --logo-bg: var(--deep);
         --logo-border: #479dc1;
         --series-product: var(--primary);
-        --series-material: var(--stitch-ambar);
+        --series-material: #ffabc9;
         --chart-grid: var(--line-soft);
         --chart-text: var(--text-secondary);
         --chart-tooltip-bg: var(--raised);
@@ -84,6 +84,7 @@
         --stitch-ambar: #60d9e8;
         --stitch-laton: #6292b6;
         --stitch-ascua: #db91b8;
+        --stitch-isla: __FOLIOS_TEMA_STITCH_ISLA__;
         --stitch-arte: url("data:image/webp;base64,__FOLIOS_TEMA_WEBP__");
         --stitch-juego: __FOLIOS_TEMA_FONDO__;
         --stitch-saludo: __FOLIOS_TEMA_STITCH_SALUDO__;
@@ -105,32 +106,37 @@
         --shell-active-ink: var(--text-strong);
         --shell-active-gajo: var(--primary);
         --shell-focus: var(--primary);
-        --eui-shell-frost: var(--primary);
+        --eui-shell-frost: var(--corporate-blue-dark);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-header {
-        background: linear-gradient(110deg, #0d2647, #103b60 65%, #114f62);
+        background: linear-gradient(110deg, #101f47, #21396b 52%, #104563);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-header::after {
         height: 2px;
-        background: linear-gradient(90deg, #398bdd, #60d9e8 65%, #db91b8);
+        background: linear-gradient(90deg, #60d9e8, #aaadff 48%, #ff96c1);
         pointer-events: none;
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand {
-        position: relative;
+        gap: 4px;
+        padding-inline-start: 14px;
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand .folios-logo--office {
         inline-size: 112px;
+        max-inline-size: 100%;
+    }
+
+    :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand .estiba-office-menu {
+        order: 2;
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand::after {
-        position: absolute;
-        inset-inline-end: 58px;
-        inset-block-end: 3px;
-        inline-size: 52px;
+        order: 1;
+        flex: 0 0 clamp(34px, calc(var(--office-brand-width) - 186px), 52px);
+        align-self: end;
         block-size: 40px;
         background: var(--stitch-asomado) center bottom / contain no-repeat;
         content: "";
@@ -138,7 +144,7 @@
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-sidebar {
-        background: radial-gradient(ellipse at 0 65%, #144565 0%, transparent 72%), var(--deep);
+        background: radial-gradient(ellipse at 0 95%, #18577c, transparent 58%), linear-gradient(165deg, #101f47, #152f55);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-sidebar .estiba-office-area.is-active,
@@ -151,9 +157,12 @@
     :root[data-office-personal-theme="personal-stitch"] .estiba-office-theme-art {
         display: block;
         flex: 0 0 clamp(126px, calc(100dvh - 710px), 188px);
-        margin-block-start: auto;
-        margin-inline: 18px;
-        background: var(--stitch-arte) center bottom / contain no-repeat;
+        margin: auto 4px 10px;
+        background:
+            var(--stitch-arte) center bottom / auto 86% no-repeat,
+            linear-gradient(to bottom, #12365c 0%, transparent 50%),
+            var(--stitch-isla) 77% center / cover no-repeat;
+        border-radius: 50% 50% 12px 12px;
         pointer-events: none;
     }
 
@@ -205,52 +214,83 @@
         --eui-signal-critical-surface: var(--danger-bg);
     }
 
-    /* Una franja propia para las figuras: el texto, el reloj y las acciones tienen espacio reservado. */
+    /* Degradado opaco bajo el texto y los controles, playa a la derecha. */
     :root[data-office-personal-theme="personal-stitch"] .office-app :is([data-folios-masthead], .operation-now-command__title) {
+        --grupo: clamp(350px, 29vw, 490px);
+        --orilla: calc(var(--grupo) + 68px);
         min-block-size: 190px;
-        padding-inline-end: 400px;
+        padding-inline-end: var(--orilla);
         position: relative;
         overflow: clip;
+        /* Las cabeceras .panel llevan un fondo corporativo con !important. */
         background:
-            radial-gradient(ellipse at 92% 70%, #d68dbc24, transparent 40%),
-            radial-gradient(ellipse at 70% 100%, #4dcfe830, transparent 65%),
-            var(--deep);
+            linear-gradient(to left, transparent calc(var(--orilla) - 84px), #101f47eb var(--orilla), #101f47 calc(var(--orilla) + 100px)),
+            var(--stitch-isla) right center / auto 100% no-repeat,
+            #101f47 !important;
     }
 
     :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots {
         position: absolute;
-        inset-inline-end: 14px;
-        inset-block-end: 10px;
+        inset-inline-end: 52px;
+        inset-block-end: 12px;
         display: flex;
         align-items: end;
-        gap: 12px;
-        inline-size: 370px;
-        block-size: 166px;
+        inline-size: var(--grupo);
+        block-size: 146px;
         pointer-events: none;
         user-select: none;
     }
 
-    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure {
+    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure,
+    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots::before,
+    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots::after {
         flex: 1 1 0;
         min-inline-size: 0;
-        block-size: 90%;
+        block-size: 88%;
         background-position: center bottom;
         background-repeat: no-repeat;
         background-size: contain;
+        filter: drop-shadow(0 3px 2px #0a164577);
+    }
+
+    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots::before {
+        content: "";
+        flex-grow: .86;
+        order: 2;
+        background-image: var(--stitch-arte);
+    }
+
+    :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots::after {
+        content: "";
+        flex-grow: .76;
+        order: 5;
+        background-image: var(--stitch-asomado);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure--wave {
+        order: 1;
         background-image: var(--stitch-saludo);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure--heart {
-        block-size: 100%;
+        order: 4;
         background-image: var(--stitch-juego);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure--jump {
-        block-size: 88%;
+        order: 3;
+        flex-grow: 1.08;
+        margin-block-end: 18px;
         background-image: var(--stitch-salto);
+    }
+
+    /* Las áreas varían el grupo sin cargar copias adicionales de las imágenes. */
+    :root[data-office-personal-theme="personal-stitch"] .office-app:has([data-active-domain="materia-prima"]) .office-theme-mascots {
+        flex-direction: row-reverse;
+    }
+
+    :root[data-office-personal-theme="personal-stitch"] .office-app:has([data-active-domain="gerencia"]) .office-theme-mascots::after {
+        background-image: var(--stitch-descanso);
     }
 
     :root[data-office-personal-theme="personal-stitch"] .office-app [data-folios-masthead] {
@@ -294,25 +334,24 @@
     }
 
     @media (max-width: 1100px) {
-        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots {
-            inline-size: 184px;
-            block-size: 116px;
-        }
-
-        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure:last-child {
-            display: none;
-        }
-
         :root[data-office-personal-theme="personal-stitch"] .office-app :is([data-folios-masthead], .operation-now-command__title) {
-            padding-inline-end: 208px;
+            --grupo: 232px;
+            --orilla: 282px;
+            min-block-size: 154px;
+        }
 
+        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots {
+            inset-inline-end: 36px;
+            block-size: 112px;
+        }
+
+        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots::after {
+            display: none;
         }
     }
 
     @media (max-width: 760px) {
         :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand::after {
-            inset-inline-end: 52px;
-            inline-size: 42px;
             block-size: 34px;
         }
 
@@ -327,25 +366,20 @@
     }
 
     @media (max-width: 600px) {
-        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots {
-            inline-size: 252px;
-            block-size: 96px;
-        }
-
-        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots__figure:last-child {
-            display: block;
-        }
-
-        /* En móvil, las figuras van debajo del texto en lugar de achicar el título. */
         :root[data-office-personal-theme="personal-stitch"] .office-app :is([data-folios-masthead], .operation-now-command__title) {
+            --grupo: min(75%, 288px);
             min-block-size: 204px;
             padding-inline-end: 18px;
-            padding-block-end: 106px;
-
+            padding-block-end: 122px;
+            background:
+                linear-gradient(to top, transparent 80px, #101f47 132px),
+                var(--stitch-isla) right bottom / 100% 132px no-repeat,
+                #101f47 !important;
         }
 
-        :root[data-office-personal-theme="personal-stitch"] .estiba-office-brand::after {
-            inset-inline-end: 74px;
+        :root[data-office-personal-theme="personal-stitch"] .office-theme-mascots {
+            inset-inline-end: 12%;
+            block-size: 96px;
         }
     }
 }
