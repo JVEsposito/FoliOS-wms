@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 let css = readFileSync(resolve(root, 'resources/temas-oficina/personal-stitch.css'), 'utf8')
+    .replace('__FOLIOS_TEMA_STITCH_ISLA__', `url("data:image/webp;base64,${readFileSync(resolve(root, 'resources/temas-oficina/personal-stitch-isla.webp')).toString('base64')}")`)
     .replace('data:image/webp;base64,__FOLIOS_TEMA_WEBP__', `data:image/png;base64,${readFileSync(resolve(root, 'resources/temas-oficina/personal-stitch.png')).toString('base64')}`)
     .replace('__FOLIOS_TEMA_FONDO__', `url("data:image/png;base64,${readFileSync(resolve(root, 'resources/temas-oficina/personal-stitch-juego.png')).toString('base64')}")`);
 for (const pose of ['saludo', 'asomado', 'descanso', 'salto']) {
@@ -77,9 +78,28 @@ for (const [ruta, archivo, titulo, restringido] of [
             assert.equal(await cabecera.locator('.office-theme-mascots').getAttribute('aria-hidden'), 'true');
             if (restringido) assert.equal(await page.locator('[data-office-key="operacion-ahora"]').isVisible(), false);
 
-            for (const width of [1440, 1024, 390]) {
+            for (const width of [1440, 1280, 1024, 390]) {
                 await page.setViewportSize({ width, height: 1080 });
                 assert.equal(await cabecera.getByRole('heading', { name: titulo, exact: true }).isVisible(), true);
+                const escena = await cabecera.evaluate(el => {
+                    const grupo = el.querySelector('.office-theme-mascots');
+                    const extras = ['::before', '::after'].filter(pseudo => {
+                        const figura = getComputedStyle(grupo, pseudo);
+                        return figura.display !== 'none' && figura.backgroundImage.includes('data:image/png;base64,');
+                    });
+                    const marca = document.querySelector('.estiba-office-brand');
+                    const logo = marca.querySelector('.folios-logo--office-dark').getBoundingClientRect();
+                    const menu = marca.querySelector('.estiba-office-menu').getBoundingClientRect();
+                    return {
+                        isla: getComputedStyle(el).backgroundImage.includes('data:image/webp;base64,'),
+                        extras: extras.length,
+                        espacio: menu.left - logo.right,
+                        asomado: parseFloat(getComputedStyle(marca, '::after').width),
+                    };
+                });
+                assert.ok(escena.isla);
+                assert.equal(escena.extras, width > 1100 ? 2 : 1);
+                assert.ok(escena.asomado > 0 && escena.espacio >= escena.asomado, 'Hay espacio para Stitch entre el logo y el menú');
                 const limites = await cabecera.boundingBox();
                 const dibujo = cabecera.locator('.office-theme-mascots');
                 const caja = await dibujo.boundingBox();

@@ -1,12 +1,14 @@
 # Stitch · Experimento 626
 
-Tema personal oscuro de Oficina. Usa azul noche, azul océano y turquesa, con detalles rosa.
-Las figuras aparecen en las cabeceras compartidas, junto al logo y en el lateral, también
-fuera de Operación ahora. En pantallas pequeñas tienen una franja separada del texto.
-No contienen controles, no interceptan clics y no se imprimen. Las seis poses son dibujos
-2D distintos: saludando, abrazando un corazón, saltando, sentado, asomándose y con sueño.
-Las tres figuras de la cabecera son diferentes entre sí; las otras ocupan el logo, el
-lateral y la firma. No se usan figuras 3D.
+Tema personal oscuro de Oficina. La cabecera combina una playa al anochecer con cinco
+figuras de Stitch en pantallas de más de 1100 px. En anchos menores aparecen cuatro.
+En teléfonos, el grupo queda debajo del contenido. En Materia Prima se invierte el
+orden de las figuras y en Gerencia cambia la última pose en pantallas grandes.
+
+Se conservan las seis ilustraciones 2D del paquete y se reutiliza la escena en el
+menú lateral. El Stitch que se asoma entre el logotipo y el menú tiene su propio
+espacio. Los dibujos no reciben clics y desaparecen al imprimir. Quienes ya tenían
+el tema habilitado pueden recargar Oficina para ver el nuevo diseño.
 
 La navegación compartida completa las cabeceras propias de cada módulo que declaran
 `data-folios-masthead`, incluidos los resúmenes por área. Reutiliza las mismas figuras sin
@@ -61,6 +63,9 @@ incluyen en los recursos del proyecto; no hace falta instalar dependencias adici
 
 ## Ilustraciones
 
+La playa es una ilustración estática creada para el tema. El archivo local
+`personal-stitch-isla.webp` viaja en la misma hoja privada que las figuras.
+
 Los PNG se conservan como archivos originales con transparencia, separados del CSS:
 
 - Sentado: <https://pngimg.com/uploads/stitch/stitch_PNG57.png>.
@@ -84,6 +89,6 @@ del logotipo ni de los documentos operacionales de FoliOS.
 - Oficina: Operación ahora y Romana en 390, 1024 y 1440 px, contraste del título,
   ausencia de desbordamiento horizontal y acceso al cierre de sesión.
 - Cabeceras propias: resumen de Frigorífico, Repaletizajes, Cámaras PT, Ítems, Accesos y
-  Bookings en 390, 1024 y 1440 px. Navegación real con un perfil sin Operación ahora;
+  Bookings en 390, 1024, 1280 y 1440 px. Navegación real con un perfil sin Operación ahora;
   dibujos dentro de la cabecera, sin cubrir controles ni texto, sin duplicados al cambiar
   de tema y ocultos en los temas base y al imprimir. Se respeta el ancho mínimo de cada módulo.
