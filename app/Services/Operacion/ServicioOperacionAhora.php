@@ -28,6 +28,7 @@ use App\Models\TunelPrefrio;
 use App\Models\User;
 use App\Models\VerificacionUbicacion;
 use App\Services\Camaras\EstadoEvacuacionEmergencia;
+use App\Services\Estiba\FechasManiobra;
 use App\Services\InspeccionSag\ServicioRetencionesLoteSag;
 use App\Services\Jornadas\CalendarioOperativo;
 use App\Services\Planificador\ServicioConciliacionPalletsHistoricos;
@@ -439,6 +440,7 @@ class ServicioOperacionAhora
                 'dispositivo:id,codigo,nombre',
                 'planOperacional:id,temporada_id,tipo,titulo',
                 'folio:id,numero_folio,tipo_bulto',
+                'maniobraOperacional:id,responsable_user_id,created_at,asumida_at',
                 'camaraOrigen:id,codigo,nombre',
                 'posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
                 'camaraDestino:id,codigo,nombre',
@@ -571,6 +573,7 @@ class ServicioOperacionAhora
             'origen' => $this->extremoTarea($tarea->camaraOrigen, $tarea->posicionOrigen),
             'destino' => $this->extremoTarea($tarea->camaraDestino, $tarea->posicionDestino),
             'destino_logico' => $this->destinoLogicoTarea($tarea),
+            'fechas_maniobra' => FechasManiobra::para($tarea),
             'asumida_at' => $tarea->asumida_at?->toAtomString(),
             'iniciada_at' => $tarea->iniciada_at?->toAtomString(),
         ];

@@ -405,6 +405,7 @@ class OperacionAhoraApiTest extends TestCase
             ->assertJsonPath('data.camareros.0.ubicacion_actual.tipo', 'transito')
             ->assertJsonPath('data.camareros.0.ubicacion_actual.camara', null)
             ->assertJsonPath('data.camareros.0.tarea_actual.id', $tareaActual->id)
+            ->assertJsonPath('data.camareros.0.tarea_actual.fechas_maniobra.asignada_at', $tareaActual->asumida_at->copy()->setTimezone(config('app.operational_timezone'))->toAtomString())
             ->assertJsonPath('data.camareros.0.tarea_actual.estado', 'en_proceso')
             ->assertJsonPath('data.camareros.0.tarea_actual.prioridad', 'normal')
             ->assertJsonPath('data.camareros.0.tarea_actual.plan.titulo', 'Plan actual')
@@ -690,6 +691,7 @@ class OperacionAhoraApiTest extends TestCase
             'estado' => EstadoManiobraOperacional::Pendiente,
             'prioridad' => PrioridadOperacional::Alta,
             'candidate_key' => 'puesto-mando-001',
+            'asumida_at' => now(),
             'titulo' => 'Llevar pallet a cámara de despacho',
             'secuencia_actual' => 1,
             'costo_movimientos' => 1,
@@ -743,6 +745,7 @@ class OperacionAhoraApiTest extends TestCase
             ->assertJsonCount(1, 'data.planificador.arbitraje.ciclo.decisiones.0.pasos')
             ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.pasos.0.destino.nombre', 'Cámara puesto de mando')
             ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.responsable.nombre', 'Supervisión puesto de mando')
+            ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.fechas_maniobra.asignada_at', $maniobra->asumida_at->copy()->setTimezone(config('app.operational_timezone'))->toAtomString())
             ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.dispositivo.codigo', 'TAB-MANDO-01')
             ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.explicacion.version', 1)
             ->assertJsonPath('data.planificador.arbitraje.ciclo.decisiones.0.explicacion.factor_decisivo.codigo', 'cupo_disponible')

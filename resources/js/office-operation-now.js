@@ -238,6 +238,11 @@ function temperature(value) {
     return Number.isFinite(parsed) ? `${number(parsed, 1)} °C` : '—';
 }
 
+function maneuverDates(item) {
+    const summary = item.fechas_maniobra?.resumen;
+    return summary ? `<span class="operation-now-subtext">${escapeHtml(summary)}</span>` : '';
+}
+
 function dateTime(value, options = {}) {
     if (!value) return '—';
     const date = new Date(value);
@@ -833,7 +838,7 @@ function renderPlanner(planner = {}) {
             <td><strong>${escapeHtml(decision.titulo || 'Maniobra sin título')}</strong><span class="operation-now-subtext">Prioridad ${escapeHtml(humanize(decision.prioridad))} · ${escapeHtml(humanize(decision.objetivo?.tipo || 'sin objetivo'))}</span></td>
             <td>${signal(situation?.label || humanize(decision.estado), situation?.tone || toneForPriority(decision.prioridad))}<div class="operation-now-planner__progress"><span class="operation-now-meter" data-tone="${situation?.tone || toneForPlannerDecision(decision.decision)}" style="--operation-progress:${clampedPercent(progress.porcentaje)}%"><i></i></span><small>${escapeHtml(number(progress.pasos_completados))}/${escapeHtml(number(progress.pasos_total))}</small></div></td>
             <td><span class="operation-now-code">${escapeHtml(step?.folio?.numero_folio || 'Sin folio')}</span><span class="operation-now-subtext">${escapeHtml(plannerRoute(step))}</span><span class="operation-now-subtext">${escapeHtml(stepTitle)}</span></td>
-            <td><strong>${escapeHtml(responsible)}</strong><span class="operation-now-subtext">${escapeHtml(device)}</span></td>
+            <td><strong>${escapeHtml(responsible)}</strong><span class="operation-now-subtext">${escapeHtml(device)}</span>${maneuverDates(decision)}</td>
             <td><span class="operation-now-planner__reason">${escapeHtml(situation?.reason || plannerConflictDetail(decision))}</span><button type="button" class="operation-now-planner__detail" data-maneuver-detail="${escapeHtml(decision.maniobra_id)}">Ver detalle</button>${state.identity?.rol === 'administrador' && step?.folio?.numero_folio ? `<button type="button" data-admin-pallet="${escapeHtml(step.folio.numero_folio)}">Administrar pallet</button>` : ''}</td>
         </tr>`;
     }).join('');
@@ -912,6 +917,7 @@ function renderOperators(operators = []) {
                 ${signal(humanize(task.prioridad), toneForPriority(task.prioridad))}
             </div>
             <p>${escapeHtml(task.instruccion || task.plan?.titulo || humanize(task.tipo_movimiento))}</p>
+            ${maneuverDates(task)}
             <div class="operation-now-route"><span>${escapeHtml(taskLocation(task.origen))}</span><b aria-label="hacia">→</b><span>${escapeHtml(task.destino_logico?.nombre || taskLocation(task.destino))}</span></div>
         </div>` : `<div class="operation-now-operator__task">${signal(operatorPresenceLabel(operator), operator.estado_presencia === 'disponible' ? 'success' : 'warning')}${operator.disponible_desde ? `<p>Disponible desde ${escapeHtml(dateTime(operator.disponible_desde, { timeOnly: true }))}</p>` : ''}</div>`;
 

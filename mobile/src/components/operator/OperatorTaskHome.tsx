@@ -221,6 +221,7 @@ function NextTaskCard({ busy, compact, item, load, loadStale, onOpen, showAction
         </View>
       </View>
 
+      {task.fechas_maniobra?.resumen ? <Text style={styles.heroMeta}>{task.fechas_maniobra.resumen}</Text> : null}
       <SagLotAlerts alerts={task.alertas_sag} />
       <View style={styles.identity}>
         <Text accessibilityRole="header" style={styles.heroTitle}>{purpose.label}</Text>
@@ -375,6 +376,7 @@ function QueueRow({ busy, item, last, onOpen, suggestion }: {
         label="Ruta"
         value={`${operationalTaskOriginLabel(task)} → ${suggestion ? `${suggestion} · propuesto` : operationalTaskDestinationLabel(task)}`}
       />
+      {task.fechas_maniobra?.resumen ? <Text style={styles.heroMeta}>{task.fechas_maniobra.resumen}</Text> : null}
       <Pressable accessibilityRole="button" disabled={busy || alternative} onPress={onOpen} style={[styles.queueAction, (busy || alternative) && styles.disabled]}>
         <Text style={styles.queueActionText}>{paused ? 'Ver estado' : alternative ? 'En espera' : item.source === 'mine' ? 'Abrir' : 'Tomar'} →</Text>
       </Pressable>

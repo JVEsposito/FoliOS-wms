@@ -507,7 +507,9 @@ class ServicioManiobrasOperacionales
             'estado' => EstadoManiobraOperacional::EnEjecucion,
             'responsable_user_id' => $usuario->id,
             'dispositivo_id' => $dispositivo->id,
-            'asumida_at' => $maniobra->asumida_at ?? $ahora,
+            // Al retomar una maniobra liberada, el inicio físico sigue siendo
+            // el original y la asignación corresponde al nuevo responsable.
+            'asumida_at' => $maniobra->responsable_user_id === null ? $ahora : ($maniobra->asumida_at ?? $ahora),
             'iniciada_at' => $maniobra->iniciada_at ?? $ahora,
             'version' => $maniobra->version + 1,
         ]);

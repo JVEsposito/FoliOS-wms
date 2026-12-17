@@ -267,3 +267,21 @@ test('Prefrío conserva la bandeja al cancelar la salida o confirmar cambiar de 
     assert.deepEqual(calls, ['module']); assert.equal(queue.length, 1);
   } finally { await act(async () => r.unmount()); }
 });
+
+test('Mi jornada distingue la fecha de la maniobra tomada y cada pendiente en cola', async () => {
+  const { OperatorTaskHome } = loader({}, { useWindowDimensions: () => ({ width: 1280, height: 800 }) })('components/operator/OperatorTaskHome.tsx');
+  const task = { id: 'uno', estado: 'asumida', tipo_movimiento: 'traslado', plan: { tipo: 'concentracion_carga', prioridad: 'normal' },
+    folio: { numero_folio: '2610045902' }, origen: null, destino: null, contexto: {}, fechas_maniobra: { resumen: 'Asignada 16-12-2026 23:45' } };
+  const pending = { ...task, id: 'dos', estado: 'pendiente', fechas_maniobra: { resumen: 'Creada 16-12-2026 19:00' } };
+  let r;
+  await act(async () => { r = create(React.createElement(OperatorTaskHome, {
+    availableCount: 1, busy: false, mineCount: 1, next: { source: 'mine', task }, plannerFresh: true,
+    queue: [{ source: 'available', task: pending }], suggestedDestinations: {}, view: 'available',
+    onRefresh() {}, onViewChange() {}, onOpen() {},
+  })); });
+  try {
+    const dates = r.root.findAllByType('Text').map(node => text(node.props.children));
+    assert.ok(dates.includes('Asignada 16-12-2026 23:45'));
+    assert.ok(dates.includes('Creada 16-12-2026 19:00'));
+  } finally { await act(async () => r.unmount()); }
+});

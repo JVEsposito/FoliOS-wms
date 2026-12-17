@@ -14,6 +14,7 @@ use App\Models\ManiobraOperacional;
 use App\Models\Posicion;
 use App\Models\TareaMovimiento;
 use App\Models\Temporada;
+use App\Services\Estiba\FechasManiobra;
 use Illuminate\Support\Collection;
 
 final class ServicioPuestoMandoPlanificador
@@ -124,6 +125,7 @@ final class ServicioPuestoMandoPlanificador
 
         return [
             'maniobra_id' => $maniobra->id,
+            'fechas_maniobra' => FechasManiobra::para($maniobra),
             'orden' => $decision->orden,
             'decision' => $decision->decision->value,
             'estado' => $maniobra->estado->value,

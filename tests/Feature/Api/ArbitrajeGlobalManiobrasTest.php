@@ -298,6 +298,8 @@ class ArbitrajeGlobalManiobrasTest extends TestCase
             ->assertJsonPath('arbitraje.seleccionadas', 3)
             ->assertJsonPath('arbitraje.alternativas', 1)
             ->assertJsonPath('data.0.maniobra.id', $principal->id)
+            ->assertJsonPath('data.0.fechas_maniobra.creada_at', $principal->created_at->copy()->setTimezone(config('app.operational_timezone'))->toAtomString())
+            ->assertJsonPath('data.0.fechas_maniobra.asignada_at', null)
             ->assertJsonPath('data.0.maniobra.arbitraje.decision', 'seleccionada')
             ->assertJsonPath('data.1.maniobra.id', $segunda->id)
             ->assertJsonPath('data.2.maniobra.id', $tercera->id)
@@ -409,6 +411,24 @@ class ArbitrajeGlobalManiobrasTest extends TestCase
         $this->assertSame(DecisionArbitrajeManiobra::EnEjecucion, $decisiones[$pausada->id]->decision);
         $this->assertSame(1, $decisiones[$pausada->id]->explicacion['capacidad']['ocupantes_fisicos']);
         $this->assertSame(DecisionArbitrajeManiobra::Alternativa, $decisiones[$siguiente->id]->decision);
+    }
+
+    public function test_al_retomar_una_maniobra_se_muestra_la_asignacion_vigente_y_se_conserva_el_inicio(): void
+    {
+        $contexto = $this->crearContexto();
+        $maniobra = $this->crearManiobra(
+            $contexto, 0, TipoPlanOperacional::ConcentracionCarga, PrioridadOperacional::Alta, 100,
+        );
+        $anterior = now()->subHours(4)->startOfMinute();
+        $maniobra->update(['asumida_at' => $anterior, 'iniciada_at' => $anterior]);
+        $paso = $maniobra->pasos()->sole();
+
+        $this->freezeSecond();
+        $this->conToken($contexto['token'])
+            ->postJson("/api/tareas-movimiento/{$paso->id}/asumir")
+            ->assertOk()
+            ->assertJsonPath('data.fechas_maniobra.asignada_at', now()->setTimezone(config('app.operational_timezone'))->toAtomString());
+        $this->assertTrue($maniobra->refresh()->iniciada_at->equalTo($anterior));
     }
 
     public function test_la_tablet_puede_reportar_pallet_no_encontrado_antes_del_retiro(): void

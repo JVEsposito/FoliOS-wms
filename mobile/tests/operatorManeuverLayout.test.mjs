@@ -187,3 +187,18 @@ test('folio, envase, túnel y posición se leen en tablet horizontal, vertical y
     } finally { await h.unmount(); }
   }
 });
+
+test('la fecha de asignación permanece visible durante la ejecución y la pausa', async () => {
+  const original = task();
+  const resumen = 'Asignada 16-12-2026 23:45 · Creada 16-12-2026 22:30';
+  for (const width of [999, 1280]) {
+    const current = { ...original, fechas_maniobra: { resumen } };
+    const h = harness(width, { task: current });
+    try {
+      await h.mount();
+      assert.ok(h.message().includes(resumen));
+      await h.update({ task: { ...current, maniobra: { ...current.maniobra, estado: 'pausada_discrepancia' } } });
+      assert.ok(h.message().includes(resumen));
+    } finally { await h.unmount(); }
+  }
+});

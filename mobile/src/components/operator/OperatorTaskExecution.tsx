@@ -381,6 +381,7 @@ function PausedManeuver({ onBack, task }: { onBack: () => void; task: Operationa
         <Text accessibilityRole="header" style={styles.pausedTitle}>MANIOBRA PAUSADA</Text>
         <Text style={styles.pausedLead}>NO MUEVAS EL PALLET</Text>
         <Text style={styles.pausedCopy}>{instruction}</Text>
+        {task.fechas_maniobra?.resumen ? <Text style={styles.pausedCopy}>{task.fechas_maniobra.resumen}</Text> : null}
       </View>
 
       <View style={styles.pausedSummary}>

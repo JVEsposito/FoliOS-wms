@@ -34,6 +34,7 @@ use App\Models\User;
 use App\Services\Camaras\EstadoEvacuacionEmergencia;
 use App\Services\Cargas\ServicioReingresoCamara;
 use App\Services\Estiba\DetectorAdvertenciasMovimiento;
+use App\Services\Estiba\FechasManiobra;
 use App\Services\Estiba\ServicioExclusionPallet;
 use App\Services\Estiba\ServicioManiobrasOperacionales;
 use App\Services\Estiba\ServicioPlanesOperacionales;
@@ -70,6 +71,7 @@ final class ServicioAdministracionPallets
                 'posicion_id' => $ubicacion->posicion_id, 'posicion' => $ubicacion->posicion?->etiqueta] : null,
             'tareas' => $tareas->map(fn ($t) => ['id' => $t->id, 'version' => $t->version, 'estado' => $t->estado->value,
                 'maniobra_id' => $t->maniobra_operacional_id, 'instruccion' => $t->instruccion,
+                'fechas_maniobra' => FechasManiobra::para($t),
                 'responsable' => $t->responsable?->name, 'destino' => $t->posicionDestino?->etiqueta])->all(),
             'historial' => TransicionOperacional::where('sujeto_tipo', Folio::class)->where('sujeto_id', $folio->id)
                 ->where('tipo', 'like', 'pallet.%')->where('estado', EstadoTransicionOperacional::Aplicada)

@@ -222,6 +222,7 @@ export function buildManeuverSupervisionModel(decision = {}) {
         },
         assignment: {
             responsible: text(decision.responsable?.nombre, 'Sin camarero asignado'),
+            dates: text(decision.fechas_maniobra?.resumen, ''),
             device: text(decision.dispositivo?.nombre || decision.dispositivo?.codigo, 'Sin tablet asignada'),
         },
         currentStep: current ? {
@@ -440,7 +441,7 @@ function renderDrawer(model, canIntervene = false) {
     ${renderExplanation(model)}
     <div class="operation-supervision__grid">
         <section><h4>Razón operacional</h4><p>${escapeHtml(model.reason)}</p></section>
-        <section><h4>Asignación vigente</h4><p><strong>${escapeHtml(model.assignment.responsible)}</strong><br>${escapeHtml(model.assignment.device)}</p></section>
+        <section><h4>Asignación vigente</h4><p><strong>${escapeHtml(model.assignment.responsible)}</strong><br>${escapeHtml(model.assignment.device)}${model.assignment.dates ? `<br>${escapeHtml(model.assignment.dates)}` : ''}</p></section>
         <section><h4>Resumen numérico</h4><dl>
             ${renderMetric('Puntaje', model.score)}
             ${renderMetric('Movimientos', model.movementCost)}
