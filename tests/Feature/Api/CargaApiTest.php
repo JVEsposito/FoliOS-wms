@@ -100,7 +100,8 @@ class CargaApiTest extends TestCase
             ->assertJsonPath(
                 'data.posiciones.0.folio.carga_actual.codigo',
                 'CAR-000001',
-            );
+            )
+            ->assertJsonPath('data.posiciones.0.folio.carga_actual.numero_externo', 'OE-1001');
     }
 
     public function test_bandeja_operacional_usa_etag_y_evade_el_detalle_si_no_cambia(): void

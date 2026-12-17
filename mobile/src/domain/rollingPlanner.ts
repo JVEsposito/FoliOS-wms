@@ -1,4 +1,5 @@
 import type { CameraPlan, Position } from './estiba';
+import { operatorLoadText } from './operatorTaskPurpose';
 import type {
   OperationalFrontierProposal,
   OperationalPhysicalFrontierSnapshot,
@@ -412,7 +413,7 @@ function scoreCandidate(task: OperationalTask, plan: CameraPlan, position: Posit
   if (acopio) {
     const contacts = acopio.puntos.filter((point) => areConcentrationNeighbors(point, position)).length;
     score += 10_000 * contacts;
-    reasons.push(`entrega directamente al acopio de ${acopio.carga_codigo}`);
+    reasons.push(`entrega directamente al acopio de ${operatorLoadText(acopio.carga_codigo, task.folio?.carga_actual)}`);
   }
 
   if (task.destino?.posicion?.id === position.id) {

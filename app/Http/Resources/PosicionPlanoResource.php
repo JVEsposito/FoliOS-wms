@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\EstadoCarga;
 use App\Enums\TipoBulto;
 use App\Models\Folio;
 use App\Models\UbicacionActual;
@@ -111,17 +110,6 @@ class PosicionPlanoResource extends JsonResource
             return null;
         }
 
-        $asignacionCarga = $folio->relationLoaded('asignacionCargaActual')
-            ? $folio->asignacionCargaActual
-            : null;
-        $carga = $asignacionCarga?->relationLoaded('carga')
-            ? $asignacionCarga->carga
-            : null;
-
-        if ($carga && ! in_array($carga->estado, EstadoCarga::visiblesEnOperacion(), true)) {
-            $carga = null;
-        }
-
         return [
             'id' => $folio->id,
             'numero_folio' => $folio->numero_folio,
@@ -172,13 +160,7 @@ class PosicionPlanoResource extends JsonResource
             ] : null,
             'ubicado_at' => $ubicacion->ubicado_at?->toAtomString(),
             'registro_sin_cerrar' => self::registroSinCerrar($folio, request()),
-            'carga_actual' => $carga ? [
-                'id' => $carga->id,
-                'codigo' => $carga->codigo,
-                'estado' => $carga->estado->value,
-                'prioridad' => $carga->prioridad->value,
-                'version' => $carga->version,
-            ] : null,
+            'carga_actual' => CargaActualFolio::desde($folio),
         ];
     }
 }

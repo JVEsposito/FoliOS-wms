@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\CamaraPlanoResource;
 use App\Http\Resources\CamaraResumenResource;
 use App\Models\Camara;
+use App\Models\Folio;
 use App\Models\PersonalAccessToken;
 use App\Services\Autorizacion\AlcanceOperacionalUsuario;
 use App\Services\Camaras\EstadoDesocupacionProgramada;
@@ -109,7 +110,7 @@ class CamaraController extends Controller
                     'folio.condicionSag',
                     'folio.temporada:id,codigo,tipo',
                     'folio.material.item.cliente.temporada',
-                    'folio.asignacionCargaActual.carga',
+                    ...Folio::relacionesCargaActual('folio'),
                 ])
                 ->orderBy('ubicado_at')
                 ->orderBy('folio_id'),
@@ -118,7 +119,7 @@ class CamaraController extends Controller
                     'ubicacionesActuales.folio.condicionSag',
                     'ubicacionesActuales.folio.temporada:id,codigo,tipo',
                     'ubicacionesActuales.folio.material.item.cliente.temporada',
-                    'ubicacionesActuales.folio.asignacionCargaActual.carga',
+                    ...Folio::relacionesCargaActual('ubicacionesActuales.folio'),
                     'reservaPreparacionSagActiva',
                     'reservaTareaActiva' => fn ($reservas) => $reservas
                         ->conCompromisoVigente()

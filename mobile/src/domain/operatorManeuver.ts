@@ -4,6 +4,7 @@ import type {
   OperationalTaskEndpoint,
 } from './operationalTasks';
 import { operationalTaskDestinationLabel, operationalTaskOriginLabel } from './operationalTasks';
+import { operatorLoadText, palletLoadLabel } from './operatorTaskPurpose';
 
 export type OperatorManeuverAction = {
   verb: 'RETIRAR' | 'UBICAR' | 'ENTREGAR';
@@ -95,12 +96,14 @@ function sequenceItem(step: OperationalManeuverStep, current: number, task: Oper
   const origin = step.id === task.id ? operationalTaskOriginLabel(task)
     : step.tipo_paso === 'retorno_banda' ? 'Pallet bajo custodia' : positionLabel(step.origen);
   const destination = stepDestinationLabel(step);
+  const load = step.folio?.carga_actual ?? (step.id === task.id ? task.folio.carga_actual : null);
+  const reference = palletLoadLabel(load);
   return {
     id: step.id,
     number: step.secuencia,
-    folio: step.folio?.numero_folio ?? 'Folio protegido',
+    folio: [step.folio?.numero_folio ?? 'Folio protegido', reference].filter(Boolean).join(' · '),
     route: `${origin} → ${destination}`,
-    action: step.instruccion?.trim() || stepAction(step),
+    action: operatorLoadText(step.instruccion?.trim() || stepAction(step), load),
     state: step.estado === 'completada' || step.secuencia < current
       ? 'complete'
       : step.secuencia === current

@@ -1,5 +1,6 @@
 import type { SagLotAlert } from './sagLotHolds';
-import type { MovementType } from './estiba';
+import type { Folio, MovementType } from './estiba';
+import { operatorLoadText } from './operatorTaskPurpose';
 
 export type OperationalTaskPriority = 'normal' | 'alta' | 'urgente' | 'critica';
 export type OperationalTaskState = 'bloqueada' | 'pendiente' | 'asumida' | 'en_proceso' | 'completada' | 'cancelada';
@@ -18,6 +19,7 @@ export type OperationalManeuverStep = {
   folio: {
     id: string;
     numero_folio: string;
+    carga_actual?: Folio['carga_actual'];
   } | null;
   origen: OperationalTaskEndpoint;
   destino: OperationalTaskEndpoint;
@@ -133,6 +135,7 @@ export type OperationalTask = {
   folio: {
     id: string;
     numero_folio: string;
+    carga_actual?: Folio['carga_actual'];
     tipo_bulto: 'pallet';
     variedad?: string | null;
     calibre?: string | null;
@@ -399,7 +402,7 @@ export function operationalTaskDestinationLabel(task: OperationalTask) {
   if (!task.destino) {
     const acopio = task.contexto?.acopio_carga;
     return acopio && typeof acopio === 'object' && 'carga_codigo' in acopio
-      ? `Acopio de ${String(acopio.carga_codigo)} · posición pendiente de confirmar`
+      ? `Acopio de ${operatorLoadText(String(acopio.carga_codigo), task.folio?.carga_actual)} · posición pendiente de confirmar`
       : 'Destino pendiente de confirmar';
   }
   return operationalTaskPositionLabel(task.destino);
@@ -420,13 +423,14 @@ export function operationalTaskOriginLabel(task: OperationalTask) {
 }
 
 export function operationalTaskReason(task: OperationalTask) {
-  if (task.instruccion) return task.instruccion;
+  const load = task.folio?.carga_actual;
+  if (task.instruccion) return operatorLoadText(task.instruccion, load);
   const candidates = ['motivo', 'razon', 'detalle', 'origen'];
   for (const key of candidates) {
     const value = task.contexto?.[key];
-    if (typeof value === 'string' && value.trim()) return value;
+    if (typeof value === 'string' && value.trim()) return operatorLoadText(value, load);
   }
-  return task.plan.titulo;
+  return operatorLoadText(task.plan.titulo, load);
 }
 
 export function positionScanMatches(task: OperationalTask, scannedValue: string) {

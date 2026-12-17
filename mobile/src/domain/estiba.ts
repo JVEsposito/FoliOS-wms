@@ -203,6 +203,7 @@ export type Folio = {
   carga_actual?: {
     id: string;
     codigo: string;
+    numero_externo?: string | null;
     estado: string;
     prioridad: 'normal' | 'alta' | 'urgente';
     version: number;

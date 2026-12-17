@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { isFinishedLoad, operatorLoadCounts, operatorLoadDate, operatorLoadState, type OperatorLoad } from '../../domain/operatorLoads';
+import { isFinishedLoad, operatorLoadCounts, operatorLoadDate, operatorLoadLabel, operatorLoadState, type OperatorLoad } from '../../domain/operatorLoads';
 import { useOperatorLoadFeed } from '../../hooks/useOperatorLoadFeed';
 import type { OperationalTasksApi } from '../../services/operationalTasksApi';
 import { operatorTheme as o } from '../../theme/operatorTheme';
 import { font } from '../../theme/typography';
 import { SagLotAlerts } from '../SagLotAlerts';
 import { OperatorPalletProgress } from './OperatorPalletProgress';
-import { FolioIdentifier } from '../FolioIdentifier';
 
 type Filter = 'todas' | 'activas' | 'terminadas';
 
@@ -49,15 +48,16 @@ function LoadStatusCard({ load, zone, expanded, onToggle }: { load: OperatorLoad
   const counts = operatorLoadCounts(load);
   const finished = isFinishedLoad(load);
   const dock = load.camion_en_anden?.anden?.nombre ?? load.anden_previsto?.nombre;
+  const reference = operatorLoadLabel(load);
   const plate = load.camion_en_anden?.patente ?? load.cierre?.patente;
   return (
     <View style={styles.card}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={onToggle} style={styles.cardHeading}>
-        <FolioIdentifier value={load.codigo} digits={3} style={styles.code} />
+        <Text style={styles.code}>{reference}</Text>
         <Text style={styles.copy}>{load.estado === 'despachada' && !finished ? 'Todo en andén' : operatorLoadState(load.estado)}</Text>
         <Text style={styles.priority}>Prioridad {load.prioridad} · {expanded ? 'Ocultar detalle −' : 'Ver detalle +'}</Text>
       </Pressable>
-      {load.numero_orden_externa ? <Text style={styles.copy}>Orden: {load.numero_orden_externa}</Text> : null}
+      {load.numero_orden_externa && load.numero_orden_externa !== reference ? <Text style={styles.copy}>Orden: {load.numero_orden_externa}</Text> : null}
       {load.estado === 'cancelada'
         ? <Text style={styles.summary}>Carga cancelada · sin asignaciones vigentes</Text>
         : <Text style={styles.summary}>{counts.total} bultos · {counts.dock} fuera de cámara · {counts.shipped} despachados · {counts.pending} pendientes</Text>}
@@ -70,6 +70,7 @@ function LoadStatusCard({ load, zone, expanded, onToggle }: { load: OperatorLoad
       {load.cierre ? <Text style={styles.copy}>Cerrada: {operatorLoadDate(load.cierre.cerrada_at, zone)}</Text> : null}
       {load.cancelada_at ? <Text style={styles.copy}>Cancelada: {operatorLoadDate(load.cancelada_at, zone)}</Text> : null}
       {expanded ? <View style={styles.detail}>
+        {reference !== load.codigo ? <Text style={styles.copy}>Código interno · {load.codigo}</Text> : null}
         {load.embarque ? <Text style={styles.copy}>Embarque {load.embarque.codigo}{load.embarque.fecha_programada ? ` · ${load.embarque.fecha_programada} ${load.embarque.hora_programada ?? ''}` : ''}{load.embarque.numeros_externos.length ? ` · Instructivos ${load.embarque.numeros_externos.join(', ')}` : ''}</Text> : null}
         {load.observacion ? <Text style={styles.copy}>Observación: {load.observacion}</Text> : null}
         {load.folios.map((folio) => <View key={folio.asignacion_id} style={styles.folio}>

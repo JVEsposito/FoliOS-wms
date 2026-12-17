@@ -153,6 +153,7 @@ class PlanOperacionalController extends Controller
             'creadoPor:id,name',
             'iniciadoPor:id,name',
             'tareas.folio:id,numero_folio,tipo_bulto,variedad,calibre,marca,exportadora,fecha_ingreso,datos_externos',
+            ...Folio::relacionesCargaActual('tareas.folio'),
             'tareas.camaraOrigen:id,nombre',
             'tareas.posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
             'tareas.camaraDestino:id,nombre',
@@ -654,6 +655,7 @@ class PlanOperacionalController extends Controller
         return [
             'planOperacional:id,temporada_id,tipo,estado,prioridad,titulo,motivo,version,contexto,referencia_tipo,referencia_id',
             'folio:id,numero_folio,tipo_bulto,variedad,calibre,marca,exportadora,fecha_ingreso,datos_externos',
+            ...Folio::relacionesCargaActual('folio'),
             'camaraOrigen:id,nombre',
             'posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
             'camaraDestino:id,nombre',
@@ -675,6 +677,7 @@ class PlanOperacionalController extends Controller
         return [
             "{$prefijo}.pasos:id,maniobra_operacional_id,secuencia_maniobra,tipo_movimiento,tipo_paso_maniobra,estado,folio_id,camara_origen_id,posicion_origen_id,camara_destino_id,posicion_destino_id,instruccion,contexto",
             "{$prefijo}.pasos.folio:id,numero_folio",
+            ...Folio::relacionesCargaActual("{$prefijo}.pasos.folio"),
             "{$prefijo}.pasos.camaraOrigen:id,nombre",
             "{$prefijo}.pasos.posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel",
             "{$prefijo}.pasos.camaraDestino:id,nombre",

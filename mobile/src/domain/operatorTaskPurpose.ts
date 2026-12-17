@@ -1,4 +1,18 @@
+import type { Folio } from './estiba';
 import type { OperationalTask } from './operationalTasks';
+
+export function palletLoadLabel(load: Folio['carga_actual']) {
+  return load?.numero_externo?.trim() || load?.codigo || null;
+}
+
+// Al despejar un acceso el pallet puede pertenecer a otra carga. Solo traducir
+// el código completo que coincide con la asignación vigente de este folio.
+export function operatorLoadText(text: string, load: Folio['carga_actual']) {
+  const external = load?.numero_externo?.trim();
+  if (!external || !text) return text;
+  return text.replace(/\bCAR-\d+\b/g, (code) => code === load?.codigo ? external : code);
+}
+
 
 const PURPOSES: Record<string, string> = {
   recepcion_tunel: 'Recepción desde prefrío',
@@ -20,7 +34,10 @@ export function operatorTaskPurpose(task: OperationalTask) {
   const objectives = task.maniobra?.objetivos ?? [];
   const primary = objectives.find((objective) => objective.es_principal) ?? task.plan;
   const label = PURPOSES[primary.tipo] ?? 'Movimiento operacional';
-  const goal = primary.titulo?.trim() || task.maniobra?.titulo || label;
+  const load = task.folio?.carga_actual;
+  const display = (text: string) => operatorLoadText(text, load);
+  const goal = display(primary.titulo?.trim() || task.maniobra?.titulo || label);
+  const reason = primary.motivo?.trim() || (primary === task.plan ? task.plan.motivo?.trim() : '');
   let step: string;
   if (task.tipo_paso_maniobra === 'extraccion_temporal') step = 'Retiro temporal para despejar el acceso';
   else if (task.tipo_paso_maniobra === 'retorno_banda') step = 'Retorno del pallet retirado temporalmente';
@@ -41,9 +58,11 @@ export function operatorTaskPurpose(task: OperationalTask) {
   return {
     label: reentry ? 'Reingreso a cámara' : label,
     goal,
-    reason: primary.motivo?.trim() || (primary === task.plan ? task.plan.motivo?.trim() : '') || null,
-    step,
+    heading: task.maniobra?.titulo ? display(task.maniobra.titulo) : goal,
+    palletLoad: palletLoadLabel(load),
+    reason: reason ? display(reason) : null,
+    step: display(step),
     otherGoals: [...new Set(objectives.filter((objective) => objective.id !== primary.id)
-      .map((objective) => objective.titulo).filter(Boolean))],
+      .map((objective) => objective.titulo).filter(Boolean).map(display))],
   };
 }

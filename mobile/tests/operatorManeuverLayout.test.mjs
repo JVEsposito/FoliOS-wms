@@ -86,6 +86,22 @@ function harness(width, initial = {}) {
   };
 }
 
+test('la ejecución muestra la carga externa del pallet en tablet compacta y ancha', async () => {
+  const original = task();
+  for (const width of [999, 1280]) {
+    const h = harness(width, { task: task({
+      folio: { ...original.folio, carga_actual: { codigo: 'CAR-000265', numero_externo: 'LCC941-27' } },
+      maniobra: { ...original.maniobra, titulo: 'Separar CAR-000265' },
+    }) });
+    try {
+      await h.mount();
+      assert.match(h.message(), /Separar LCC941-27/);
+      assert.match(h.message(), /Carga del pallet/);
+      assert.doesNotMatch(h.message(), /CAR-000265/);
+    } finally { await h.unmount(); }
+  }
+});
+
 test('maniobra: dos columnas desde 1000 dp y misma acción de retiro en los tres anchos', async () => {
   for (const width of [999, 1000, 1280]) {
     const h = harness(width);
