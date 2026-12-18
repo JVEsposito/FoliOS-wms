@@ -32,11 +32,12 @@ class CompactacionCargaServidorTest extends TestCase
     public static function capacidades(): array
     {
         return ['catorce a piso' => [14, 1, 0], 'ocho a piso' => [8, 1, 0],
-            'dos niveles' => [14, 2, 0], 'banda parcialmente ocupada' => [14, 1, 10]];
+            'dos niveles' => [14, 2, 0], 'nivel superior manual' => [14, 2, 0, true],
+            'banda parcialmente ocupada' => [14, 1, 10]];
     }
 
     #[DataProvider('capacidades')]
-    public function test_veinte_pallets_completan_la_banda_antes_de_abrir_la_siguiente(int $profundidad, int $niveles, int $iniciales): void
+    public function test_veinte_pallets_completan_la_banda_antes_de_abrir_la_siguiente(int $profundidad, int $niveles, int $iniciales, bool $soloPiso = false): void
     {
         config(['planificador.mode' => 'guided', 'planificador.compute' => 'server',
             'planificador.horizon' => 'rolling', 'planificador.generacion_automatica' => true]);
@@ -44,7 +45,7 @@ class CompactacionCargaServidorTest extends TestCase
         $supervisor = User::factory()->create(['rol' => RolUsuario::SupervisorFrio]);
         $operador = User::factory()->create(['rol' => RolUsuario::CamareroFrio]);
         $tablet = Dispositivo::create(['codigo' => 'COMPACTAR', 'nombre' => 'Tablet de prueba', 'activo' => true]);
-        $camara = Camara::create(['codigo' => 'CAM-COMPACTAR', 'nombre' => 'Cámara de prueba', 'contenido' => 'productos',
+        $camara = Camara::create(['codigo' => 'CAM-COMPACTAR', 'nombre' => $soloPiso ? 'Cámara de tránsito 07' : 'Cámara de prueba', 'contenido' => 'productos',
             'estado' => 'activa', 'cantidad_bandas' => 4, 'posiciones_por_banda' => $profundidad, 'cantidad_niveles' => $niveles,
             'creado_por_user_id' => $supervisor->id, 'actualizado_por_user_id' => $supervisor->id]);
         app(ServicioBandasOperacionales::class)->sincronizar($camara, $supervisor);
@@ -105,9 +106,10 @@ class CompactacionCargaServidorTest extends TestCase
                 tipoBulto: $paso->folio->tipo_bulto, posicionDestino: $destino, sesionDestino: $sesion, usuario: $operador,
                 dispositivo: $tablet, versionDestinoConocida: $camara->refresh()->version_plano, generadoDispositivoAt: now(), tareaMovimiento: $paso);
         }
+        $nivelesAutomaticos = $soloPiso ? 1 : $niveles;
         $esperados = [];
         foreach (range($iniciales, 19) as $i) {
-            $esperados[] = [intdiv($i, $profundidad * $niveles) + 1, $i % $niveles + 1, intdiv($i % ($profundidad * $niveles), $niveles) + 1];
+            $esperados[] = [intdiv($i, $profundidad * $nivelesAutomaticos) + 1, $i % $nivelesAutomaticos + 1, intdiv($i % ($profundidad * $nivelesAutomaticos), $nivelesAutomaticos) + 1];
         }
         $this->assertSame($esperados, $destinos, json_encode($destinos));
         $this->assertSame(20, UbicacionActual::where('camara_id', $camara->id)->count());

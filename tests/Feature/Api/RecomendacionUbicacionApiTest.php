@@ -20,11 +20,38 @@ use App\Models\TareaMovimiento;
 use App\Models\UbicacionActual;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RecomendacionUbicacionApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_el_plano_conserva_el_nivel_manual_y_permite_ubicar_sin_recomendarlo(): void
+    {
+        $token = $this->crearIdentidad();
+        [$camara, $posiciones] = $this->crearCamara('CAM-09', 1, 1);
+        $camara->update(['nombre' => 'Cámara de tránsito 07', 'cantidad_niveles' => 2]);
+        $superior = $camara->posiciones()->create(['banda' => 1, 'posicion' => 1, 'nivel' => 2, 'etiqueta' => 'B01-P01-N2']);
+        $this->ocupar($camara, $posiciones[1][1], $this->crearFolio('BASE', 'Cliente', 'Marca', 'Caja'));
+        $aereo = $this->crearFolio('AEREO', 'Cliente', 'Marca', 'Caja', pendienteUbicacion: true);
+
+        $this->withToken($token)->getJson("/api/camaras/{$camara->id}/plano")
+            ->assertOk()->assertJsonPath('data.solo_piso_automatico', true)
+            ->assertJsonCount(2, 'data.posiciones')->assertJsonPath('data.ocupacion.total', 2);
+        $this->withToken($token)->getJson('/api/movimientos/consultar-folio?numero_folio=AEREO')
+            ->assertOk()->assertJsonPath('data.recomendacion_ubicacion.mejor', null)
+            ->assertJsonPath('data.recomendacion_ubicacion.alternativas', []);
+
+        $sesion = $this->withToken($token)->postJson("/api/camaras/{$camara->id}/sesiones")
+            ->assertCreated()->json('data.id');
+        $this->withToken($token)->postJson('/api/movimientos/ubicar', [
+            'operacion_id' => (string) Str::uuid(), 'numero_folio' => $aereo->numero_folio,
+            'tipo_bulto' => 'pallet', 'posicion_destino_id' => $superior->id, 'sesion_destino_id' => $sesion,
+            'version_destino_conocida' => $camara->refresh()->version_plano, 'generado_dispositivo_at' => now()->toAtomString(),
+        ])->assertOk();
+        $this->assertDatabaseHas('ubicaciones_actuales', ['folio_id' => $aereo->id, 'posicion_id' => $superior->id]);
+    }
 
     public function test_camara_preferente_para_despacho_solo_desempata_afinidad(): void
     {

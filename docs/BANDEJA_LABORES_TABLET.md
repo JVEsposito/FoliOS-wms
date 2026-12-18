@@ -45,6 +45,38 @@ Los valores por defecto conservan compatibilidad con la operación existente. La
 
 La pantalla conserva acceso explícito a **Plano y operación**, que continúa usando la interfaz anterior como respaldo.
 
+## Nivel 2 manual en Cámara de tránsito 07
+
+Las maniobras buscan ubicaciones nuevas en el nivel 1. Cuando se llena una banda, el
+planificador busca otra posición de piso compatible. Si solo quedan ubicaciones arriba,
+la cámara queda sin capacidad automática. El plano conserva la ocupación física de ambos
+niveles. FoliOS no deduce qué pallets son aéreos.
+
+Para un folio disponible, el camarero abre **Plano y operación → Cámaras**, elige la
+cámara y pulsa **Abrir estiba**. Para ubicar, toca **Nivel 2 · manual**, elige la
+posición y pulsa **Ubicar folio**. Para mover un pallet ya ubicado, marca el origen,
+pulsa **Mover folio** y elige el nivel y la posición en el plano de destino. Cambiar de
+nivel limpia la selección anterior.
+
+La elección manual se hace fuera de una maniobra tomada. Si la labor se puede liberar,
+se usa **Liberar antes de iniciar** y se comprueba que el folio siga disponible. Un
+pallet ya en movimiento conserva su destino. Se mantienen las reservas, las validaciones
+de acceso, los retornos a su nivel de custodia y los destinos exactos fijados por Oficina.
+
+### Configuración del servidor
+
+`WMS_PLANNER_CAMARAS_SOLO_PISO="Cámara de tránsito 07"` es el valor predeterminado.
+Se compara el nombre completo sin distinguir tildes ni mayúsculas. El número visible
+puede diferir del código interno. También se pueden indicar códigos o UUID separados
+por comas. Un valor vacío restaura la selección de todos los niveles y `*` aplica la
+regla a todas las cámaras de producto terminado. Materia prima y materiales conservan
+sus reglas.
+
+Al desplegar, renovar la configuración en caché y los procesos persistentes, y publicar
+la actualización de las tablets. Comprobar que el plano indique **Nivel 2 · manual** en
+la cámara correspondiente. No se modifican las dimensiones, las ubicaciones existentes
+ni los movimientos iniciados.
+
 ## Niveles de compromiso
 
 ### Simulación

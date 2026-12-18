@@ -258,6 +258,7 @@ export type OperationalSnapshot = {
     version_plano: number;
     revision_reservas: number;
     version_protecciones?: string;
+    solo_piso_automatico?: boolean;
   }>;
   tareas: OperationalSnapshotTask[];
 };
@@ -315,6 +316,7 @@ export type OperationalPhysicalFrontierSnapshot = {
     version_plano: number;
     revision_reservas: number;
     version_protecciones?: string;
+    solo_piso_automatico?: boolean;
   }>;
   tareas: OperationalSnapshotTask[];
 };

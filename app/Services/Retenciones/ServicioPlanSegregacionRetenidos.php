@@ -303,11 +303,12 @@ class ServicioPlanSegregacionRetenidos
             ->whereDoesntHave('tareasMovimientoDestino', fn ($consulta) => $consulta
                 ->where('plan_operacional_id', '!=', $plan->id)
                 ->whereIn('estado', $this->estadosActivosTarea()))
-            ->with('camara:id,codigo')
+            ->with('camara:id,codigo,nombre,contenido')
             ->get()
             ->filter(fn (Posicion $posicion): bool => $claves->has(
                 "{$posicion->camara_id}:{$posicion->banda}",
             ))
+            ->filter(fn (Posicion $posicion): bool => $posicion->camara->admiteNivelAutomatico($posicion->nivel))
             ->sortBy(fn (Posicion $posicion): string => sprintf(
                 '%01d:%s:%05d:%05d:%05d',
                 $origen?->camara_id === $posicion->camara_id ? 0 : 1,

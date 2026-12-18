@@ -182,6 +182,7 @@ class ServicioRecomendacionUbicacion
 
                 $libres = $posiciones
                     ->filter(fn (Posicion $posicion): bool => $posicion->ubicacionesActuales->isEmpty()
+                        && $camara->admiteNivelAutomatico($posicion->nivel)
                         && $posicion->reservaTareaActiva === null
                         && $posicion->reservaPreparacionSagActiva === null)
                     ->values();

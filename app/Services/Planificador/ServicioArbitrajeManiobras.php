@@ -266,7 +266,7 @@ class ServicioArbitrajeManiobras
                         'folio:id,numero_folio',
                         'camaraOrigen:id,codigo,nombre',
                         'posicionOrigen:id,camara_id,etiqueta,banda,posicion,nivel',
-                        'camaraDestino:id,codigo,nombre',
+                        'camaraDestino:id,codigo,nombre,contenido',
                         'posicionDestino:id,camara_id,etiqueta,banda,posicion,nivel',
                     ]),
                 'reservasBandas' => fn ($consulta) => $consulta
@@ -687,6 +687,7 @@ class ServicioArbitrajeManiobras
         return hash('sha256', json_encode([
             'reglas' => $this->reglas,
             'destinos_servidor' => ServicioDestinosServidor::activo() ? ServicioDestinosServidor::VERSION : null,
+            'camaras_solo_piso' => config('planificador.camaras_solo_piso'),
             'funciones_turno' => $this->versionTurno,
             'temporada' => $temporada->id,
             'capacidad' => config('planificador.maniobras_simultaneas_max', 3),

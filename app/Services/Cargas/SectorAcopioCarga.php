@@ -66,7 +66,7 @@ final class SectorAcopioCarga
             $protegidas = $camara->proteccionesBandas->mapWithKeys(
                 fn ($r) => [$r->nivel.':'.$r->banda => $r->maniobra_operacional_id],
             );
-            $this->mapas[$camara->id] = $this->construirMapa($posiciones, $camara->bandasOperacionales->keyBy('numero'), $protegidas);
+            $this->mapas[$camara->id] = $this->construirMapa($posiciones, $camara->bandasOperacionales->keyBy('numero'), $protegidas, $camara->soloPisoAutomatico());
         }
     }
 
@@ -606,10 +606,12 @@ final class SectorAcopioCarga
             ->get(['banda', 'nivel', 'maniobra_operacional_id'])
             ->mapWithKeys(fn (ReservaBandaManiobra $reserva): array => ["{$reserva->nivel}:{$reserva->banda}" => $reserva->maniobra_operacional_id]);
 
-        return $this->construirMapa($posiciones, $bandas, $protegidas);
+        $camara = Camara::find($camaraId, ['id', 'codigo', 'nombre', 'contenido']);
+
+        return $this->construirMapa($posiciones, $bandas, $protegidas, $camara?->soloPisoAutomatico() ?? false);
     }
 
-    private function construirMapa(Collection $posiciones, Collection $bandas, Collection $protegidas): array
+    private function construirMapa(Collection $posiciones, Collection $bandas, Collection $protegidas, bool $soloPiso): array
     {
         $mapa = ['bandas' => []];
         foreach ($posiciones as $posicion) {
@@ -618,8 +620,9 @@ final class SectorAcopioCarga
             $clave = "{$nivel}:{$numero}";
             $banda = $bandas->get($numero);
             // Sin catálogo de bandas se conserva el flujo histórico, como al reservar destino.
-            $configurada = $banda === null || ($banda->modo === ModoBandaOperacional::Operativa
-                && in_array(UsoBandaOperacional::TransitoProductoTerminado->value, $banda->usos_permitidos ?? [], true));
+            // Conservar la ocupación de N2 para afinidades e instructivos, sin ofrecer su capacidad.
+            $configurada = (! $soloPiso || $nivel === 1) && ($banda === null || ($banda->modo === ModoBandaOperacional::Operativa
+                && in_array(UsoBandaOperacional::TransitoProductoTerminado->value, $banda->usos_permitidos ?? [], true)));
             $util = ! isset($protegidas[$clave]) && $configurada;
             $mapa['bandas'][$clave] ??= ['nivel' => $nivel, 'numero' => $numero, 'celdas' => []];
             $mapa['bandas'][$clave]['celdas'][] = [

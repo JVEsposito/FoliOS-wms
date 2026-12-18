@@ -143,6 +143,44 @@ class ArbitrajeDestinoPosibleTest extends TestCase
         $this->assertSame(DecisionArbitrajeManiobra::Seleccionada, $despues->decisiones->firstWhere('maniobra_operacional_id', $urgente->maniobra_operacional_id)->decision);
     }
 
+    public function test_un_nivel_manual_con_apoyo_no_cuenta_como_destino_si_se_lleno_el_piso(): void
+    {
+        $camara = $this->camara('CAM-09', 'Cámara de tránsito 07', bandas: 1, profundidad: 1);
+        $camara->update(['cantidad_niveles' => 2]);
+        $this->ubicar($this->folio(null), $this->posicion('CAM-09', 1, 1));
+        $camara->posiciones()->create(['banda' => 1, 'posicion' => 1, 'nivel' => 2, 'etiqueta' => 'B01-P01-N2']);
+        $tarea = $this->recepcion(collect([$this->folio(null)]))->tareas()->sole();
+
+        foreach (['tablet', 'server'] as $calculo) {
+            config(['planificador.compute' => $calculo]);
+            $ciclo = app(ServicioArbitrajeManiobras::class)->arbitrar($this->temporada);
+            $decision = $ciclo->decisiones->firstWhere('maniobra_operacional_id', $tarea->maniobra_operacional_id);
+            $this->assertSame(DecisionArbitrajeManiobra::SinDestino, $decision->decision, $calculo);
+        }
+        $this->assertNull($tarea->refresh()->posicion_destino_id);
+    }
+
+    public function test_una_tablet_desactualizada_no_puede_reservar_un_nivel_manual_como_destino_automatico(): void
+    {
+        $camara = $this->camara('CAM-09', 'Cámara de tránsito 07', bandas: 2, profundidad: 1);
+        $camara->update(['cantidad_niveles' => 2]);
+        $this->ubicar($this->folio(null), $this->posicion('CAM-09', 1, 1));
+        $superior = $camara->posiciones()->create(['banda' => 1, 'posicion' => 1, 'nivel' => 2, 'etiqueta' => 'B01-P01-N2']);
+        $tarea = $this->recepcion(collect([$this->folio(null)]))->tareas()->sole();
+        [$operador, $tablet] = $this->camarero('ANTIGUA');
+        $tomada = app(ServicioPlanesOperacionales::class)->asumir($tarea, $operador, $tablet);
+        $reservas = app(ServicioReservasTareasMovimiento::class);
+        try {
+            $reservas->materializarDestino($tomada, $superior, $operador, $tablet);
+            $this->fail('La propuesta automática reservó un nivel manual.');
+        } catch (ConflictoOperacion $error) {
+            $this->assertStringContainsString('elección manual', $error->getMessage());
+        }
+        $this->assertNull($tomada->refresh()->reservaActiva->bloqueo_posicion_id);
+        $piso = $this->posicion('CAM-09', 2, 1);
+        $this->assertSame($piso->id, $reservas->materializarDestino($tomada, $piso, $operador, $tablet)->bloqueo_posicion_id);
+    }
+
     public function test_una_posicion_detras_de_un_pallet_no_cuenta_como_destino(): void
     {
         $this->camara('CAM-UNICA', 'Cámara de tránsito 01', bandas: 1, profundidad: 3);

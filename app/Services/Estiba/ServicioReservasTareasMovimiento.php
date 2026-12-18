@@ -189,6 +189,7 @@ class ServicioReservasTareasMovimiento
         app(ServicioAcopioCarga::class)->validarDestino($tareaBloqueada, $posicion);
         $posicionBloqueada = Posicion::query()->lockForUpdate()->findOrFail($posicion->id);
         $camara = Camara::query()->lockForUpdate()->findOrFail($posicionBloqueada->camara_id);
+        $this->validarNivelDestino($tareaBloqueada, $camara, $posicionBloqueada);
         if (! $validacionRecursos && $versionCamara !== null && $camara->version_plano !== $versionCamara) {
             throw new ConflictoOperacion('La cámara cambió desde el snapshot utilizado por la tablet.');
         }
@@ -738,6 +739,13 @@ class ServicioReservasTareasMovimiento
         return array_values(array_unique($camaras));
     }
 
+    private function validarNivelDestino(TareaMovimiento $tarea, Camara $camara, Posicion $posicion): void
+    {
+        if (! $tarea->admiteNivelDestino($camara, $posicion)) {
+            throw new ConflictoOperacion('Los niveles superiores de esta cámara son de elección manual. Actualiza el plano y recalcula el destino.');
+        }
+    }
+
     private function bloquearDestinoDisponible(TareaMovimiento $tarea): ?Posicion
     {
         if (! $tarea->posicion_destino_id) {
@@ -751,6 +759,9 @@ class ServicioReservasTareasMovimiento
         if ($posicion->camara_id !== $tarea->camara_destino_id
             || $posicion->estado !== EstadoPosicion::Activa) {
             throw new ConflictoOperacion('La posición propuesta ya no está habilitada.');
+        }
+        if ($posicion->nivel > 1) {
+            $this->validarNivelDestino($tarea, $posicion->camara, $posicion);
         }
         if (UbicacionActual::query()
             ->where('posicion_id', $posicion->id)

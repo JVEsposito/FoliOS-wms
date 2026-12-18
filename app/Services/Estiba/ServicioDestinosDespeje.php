@@ -84,6 +84,9 @@ class ServicioDestinosDespeje
             ->where('maniobra_operacional_id', '!=', $tarea->maniobra_operacional_id ?? '')->get();
 
         return $posiciones->filter(function (Posicion $p) use ($tarea, $camara, $porBanda, $bloqueos, $protegidas): bool {
+            if (! $camara->admiteNivelAutomatico($p->nivel)) {
+                return false;
+            }
             $reservaAjena = $p->reservaTareaActiva
                 && $p->reservaTareaActiva->tarea_movimiento_id !== $tarea->id;
             if ($p->id === $tarea->posicion_origen_id || $p->ubicacionesActuales->isNotEmpty() || $reservaAjena || $p->reservaPreparacionSagActiva) {

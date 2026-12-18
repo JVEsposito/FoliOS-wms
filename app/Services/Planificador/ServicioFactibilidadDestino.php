@@ -92,6 +92,11 @@ final class ServicioFactibilidadDestino
             return $this->posible('sin_paso_actual');
         }
         if ($paso->posicion_destino_id) {
+            if ($maniobra->estado === EstadoManiobraOperacional::Pendiente && $paso->posicionDestino && $paso->camaraDestino
+                && ! $paso->admiteNivelDestino($paso->camaraDestino, $paso->posicionDestino)) {
+                return $this->sinDestino('La posición prevista es de elección manual. Replanifica la maniobra a nivel de piso.');
+            }
+
             return $this->posible('destino_definido');
         }
         if (in_array($paso->tipo_movimiento, [TipoMovimiento::Retiro, TipoMovimiento::Reversion], true)) {

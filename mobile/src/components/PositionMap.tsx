@@ -11,6 +11,7 @@ import { font } from '../theme/typography';
 type PositionMapProps = {
   plan: CameraPlan;
   selectedPositionId: string | null;
+  onLevelChange?: () => void;
   onSelectPosition: (position: Position) => void;
   highlightedFolioIds?: string[];
   suggestedFolioId?: string | null;
@@ -28,6 +29,7 @@ const ALL_USES = 3;
  * Una celda libre va vacía. Ver docs/diseno/folios-v2/pr-13-tablet-revision.md.
  */
 export function PositionMap({
+  onLevelChange,
   highlightedFolioIds = [],
   onSelectPosition,
   plan,
@@ -108,10 +110,16 @@ export function PositionMap({
                 accessibilityRole="tab"
                 accessibilityState={{ selected: selectedLevel === level }}
                 key={level}
-                onPress={() => setSelectedLevel(level)}
+                onPress={() => {
+                  if (selectedLevel === level) return;
+                  onLevelChange?.();
+                  setSelectedLevel(level);
+                }}
                 style={[styles.levelButton, selectedLevel === level && styles.levelButtonActive]}
               >
-                <Text style={[styles.levelText, selectedLevel === level && styles.levelTextActive]}>Nivel {level}</Text>
+                <Text style={[styles.levelText, selectedLevel === level && styles.levelTextActive]}>
+                  Nivel {level}{level > 1 && plan.solo_piso_automatico ? ' · manual' : ''}
+                </Text>
               </Pressable>
             ))}
           </View>

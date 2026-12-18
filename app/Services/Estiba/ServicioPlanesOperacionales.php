@@ -482,12 +482,13 @@ class ServicioPlanesOperacionales
         $camaras = Camara::query()
             ->whereIn('id', $cameraIds)
             ->orderBy('codigo')
-            ->get(['id', 'codigo', 'nombre', 'version_plano', 'revision_reservas'])
+            ->get(['id', 'codigo', 'nombre', 'contenido', 'version_plano', 'revision_reservas'])
             ->map(fn (Camara $camara): array => [
                 'id' => $camara->id,
                 'codigo' => $camara->codigo,
                 'nombre' => $camara->nombre,
                 'version_plano' => $camara->version_plano,
+                'solo_piso_automatico' => $camara->soloPisoAutomatico(),
                 'revision_reservas' => $camara->revision_reservas,
             ])
             ->values();
