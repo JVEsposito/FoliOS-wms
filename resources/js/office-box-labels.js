@@ -35,10 +35,10 @@ async function cargar() {
     const perfil = byId('boxLabelProfile');
     perfil.innerHTML = state.perfiles.length
         ? state.perfiles.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)} · ${esc(p.dpi)} dpi · ${esc(p.ancho_mm)}×${esc(p.alto_mm)} mm</option>`).join('')
-        : '<option value="">Sin perfiles Zebra/Bixolon activos</option>';
+        : '<option value="">Sin perfiles de impresora activos</option>';
     byId('boxLabelTemplatesButton').hidden = !gestiona();
     byId('boxLabelSaveField').hidden = !gestiona();
-    if (!state.perfiles.length) notify('Configura un perfil de impresora ZPL en Administración › Etiquetas de materiales.', true);
+    if (!state.perfiles.length) notify('Configura un perfil de impresora en Administración › Etiquetas de materiales.', true);
     const folio = new URLSearchParams(location.search).get('folio');
     if (folio && !state.folio) {
         byId('boxLabelFolio').value = folio;
@@ -121,8 +121,16 @@ function actualizarTotal() {
     const cantidadValida = incluidas().every((l) => Number.isInteger(Number(l.cantidad)) && l.cantidad >= 1 && l.cantidad <= 500);
     const boton = byId('boxLabelGenerate');
     const n = total();
-    boton.textContent = `Generar ZPL · ${n} ${n === 1 ? 'etiqueta' : 'etiquetas'}`;
+    boton.textContent = `Generar ${formatoArchivo().nombre} · ${n} ${n === 1 ? 'etiqueta' : 'etiquetas'}`;
     boton.disabled = n === 0 || n > 1000 || !cantidadValida || !byId('boxLabelProfile').value;
+}
+
+const FORMATOS = { nlbl: { nombre: 'NiceLabel', extension: 'nlbl' }, zpl: { nombre: 'ZPL', extension: 'zpl' } };
+function formatoArchivo() {
+    return FORMATOS[byId('boxLabelFormat').value] ?? FORMATOS.nlbl;
+}
+function archivo(id, formato) {
+    return session.request(`/api/etiquetas-caja/impresiones/${encodeURIComponent(id)}/archivo?formato=${formato}`, { pdf: true });
 }
 
 function linea(evento) {
@@ -208,12 +216,16 @@ byId('boxLabelGenerate').addEventListener('click', async () => {
         const respuesta = await session.request('/api/etiquetas-caja/impresiones', {
             method: 'POST', body: JSON.stringify({ ...cuerpo, operacion_id: state.intento.operacion_id }),
         });
-        descargar(respuesta.zpl, `etiquetas-caja-${state.borrador.folio.numero_folio}.zpl`);
+        const formato = byId('boxLabelFormat').value === 'zpl' ? 'zpl' : 'nlbl';
+        const nombre = `etiquetas-caja-${state.borrador.folio.numero_folio}.${formato}`;
+        descargar(formato === 'zpl' ? respuesta.zpl : await archivo(respuesta.data.id, 'nlbl'), nombre);
         state.intento = null;
         byId('boxLabelReason').value = '';
         byId('boxLabelReasonField').hidden = true;
         byId('boxLabelSaveDefaults').checked = false;
-        notify(`Se generaron ${respuesta.data.total_etiquetas} etiquetas del folio ${state.borrador.folio.numero_folio}. Envía el archivo .zpl a la impresora.`);
+        notify(formato === 'zpl'
+            ? `Se generaron ${respuesta.data.total_etiquetas} etiquetas del folio ${state.borrador.folio.numero_folio}. Envía el archivo .zpl a la impresora.`
+            : `Se generaron ${respuesta.data.total_etiquetas} etiquetas del folio ${state.borrador.folio.numero_folio}. Abre ${nombre} en NiceLabel: cada línea es un formato con su cantidad en el nombre.`);
         if (cuerpo.guardar_valores_plantilla) await cargar();
         else await historial();
     } catch (error) {
@@ -247,16 +259,17 @@ async function historial() {
             <span>${esc(i.usuario ?? '')} · ${esc(i.plantilla?.nombre ?? '')} · ${esc(i.perfil?.nombre ?? '')}</span>
             ${corregidos.length ? `<span>Corregido: ${esc(corregidos.join(', '))}</span>` : ''}
             ${i.motivo_reimpresion ? `<span>Reimpresión: ${esc(i.motivo_reimpresion)}</span>` : ''}</div>
-            <button class="secondary-button" type="button" data-descargar="${esc(i.id)}">Descargar ZPL</button></li>`;
+            <button class="secondary-button" type="button" data-descargar="${esc(i.id)}" data-formato="nlbl">NiceLabel</button>
+            <button class="secondary-button" type="button" data-descargar="${esc(i.id)}" data-formato="zpl">ZPL</button></li>`;
     }).join('') : '<li>Aún no se generan etiquetas de caja para este folio.</li>';
 }
 
 byId('boxLabelHistory').addEventListener('click', async (evento) => {
-    const id = evento.target.closest('[data-descargar]')?.dataset.descargar;
-    if (!id) return;
+    const boton = evento.target.closest('[data-descargar]');
+    if (!boton) return;
+    const formato = boton.dataset.formato === 'zpl' ? 'zpl' : 'nlbl';
     try {
-        descargar(await session.request(`/api/etiquetas-caja/impresiones/${encodeURIComponent(id)}/zpl`, { pdf: true }),
-            `etiquetas-caja-${state.borrador.folio.numero_folio}.zpl`);
+        descargar(await archivo(boton.dataset.descargar, formato), `etiquetas-caja-${state.borrador.folio.numero_folio}.${formato}`);
     } catch (error) { notify(error.message, true); }
 });
 
@@ -268,6 +281,7 @@ byId('boxLabelTemplate').addEventListener('change', () => {
     if (state.folio) abrir(state.folio, true).catch((error) => notify(error.message, true));
 });
 byId('boxLabelProfile').addEventListener('change', actualizarTotal);
+byId('boxLabelFormat').addEventListener('change', actualizarTotal);
 byId('boxLabelRefresh').addEventListener('click', () => {
     if (state.folio) abrir(state.folio, true).catch((error) => notify(error.message, true));
 });

@@ -10,6 +10,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\PlantillaEtiquetaCaja;
 use App\Services\EtiquetasCaja\CamposEtiquetaCaja;
 use App\Services\EtiquetasCaja\DisenoCajaExportacion;
+use App\Services\EtiquetasCaja\GeneradorEtiquetaCajaNlbl;
 use App\Services\EtiquetasCaja\ServicioCamposEtiquetaCaja;
 use App\Services\EtiquetasCaja\ServicioImpresionEtiquetaCaja;
 use App\Services\Temporadas\ServicioTemporadaActiva;
@@ -36,10 +37,10 @@ class EtiquetaCajaController extends Controller
         ]);
     }
 
-    /** Perfiles de impresora que entienden ZPL (Zebra, y Bixolon en emulación). */
+    /** Perfiles de impresora activos; NiceLabel usa su driver y la tablet solo ofrece los ZPL para la impresión IP. */
     public function perfiles(): JsonResponse
     {
-        return response()->json(['data' => PerfilImpresionEtiqueta::query()->where('activo', true)->whereIn('lenguaje', ['zpl', 'bpl-z'])
+        return response()->json(['data' => PerfilImpresionEtiqueta::query()->where('activo', true)
             ->orderByDesc('predeterminado')->orderBy('nombre')->get()
             ->map(fn (PerfilImpresionEtiqueta $p): array => [
                 'id' => $p->id, 'codigo' => $p->codigo, 'nombre' => $p->nombre, 'fabricante' => $p->fabricante, 'modelo' => $p->modelo,
@@ -133,6 +134,22 @@ class EtiquetaCajaController extends Controller
             'mensaje_envio' => $datos['resultado'] === 'fallido' ? ($datos['mensaje'] ?? null) : null]);
 
         return response()->json(['data' => $this->impresion($impresion->load(['usuario', 'folio']))]);
+    }
+
+    /** Descarga una generación en NiceLabel (.nlbl, como Bodega) o ZPL, siempre desde su snapshot. */
+    public function archivo(Request $request, ImpresionEtiquetaCaja $impresion, ServicioImpresionEtiquetaCaja $servicio, GeneradorEtiquetaCajaNlbl $nicelabel): Response
+    {
+        $formato = $request->validate(['formato' => ['required', Rule::in(['nlbl', 'zpl'])]],
+            ['formato.in' => 'El archivo puede ser NiceLabel (nlbl) o ZPL.', 'formato.required' => 'Elige el archivo: NiceLabel o ZPL.'])['formato'];
+        if ($formato === 'zpl') {
+            return $this->zpl($impresion, $servicio);
+        }
+        $numero = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $impresion->folio?->numero_folio) ?: 'folio';
+
+        return response($nicelabel->generar($impresion->etiquetas, $impresion->perfil_snapshot, $numero), 200, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => "attachment; filename=\"etiquetas-caja-{$numero}.nlbl\"",
+        ]);
     }
 
     public function zpl(ImpresionEtiquetaCaja $impresion, ServicioImpresionEtiquetaCaja $servicio): Response

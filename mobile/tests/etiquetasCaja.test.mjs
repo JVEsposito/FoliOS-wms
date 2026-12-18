@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildPrintRequest, correctedKeys, draftLines, isVersionConflict, needsReprintReason, printFingerprint, totalLabels, validLines,
+  buildPrintRequest, correctedKeys, draftLines, ipPrintProfiles, isVersionConflict, needsReprintReason, printFingerprint, totalLabels, validLines,
 } from '../src/domain/etiquetasCaja.ts';
 
 const campos = (extra = {}) => ({ csg: '116078', calibre: 'XLD', ggn: '4052852763714', codigo: '700006795', ...extra });
@@ -72,4 +72,9 @@ test('reconoce el pedido de motivo y el folio cambiado', () => {
   assert.equal(needsReprintReason({ status: 422, message: 'Falta este dato.' }), false);
   assert.equal(isVersionConflict({ status: 409, message: 'El folio cambió desde que lo abriste (reembalaje o corrección). Actualiza las etiquetas.' }), true);
   assert.equal(isVersionConflict({ status: 409, message: 'Esta operación ya se usó con otras etiquetas.' }), false);
+});
+
+test('la impresión IP solo ofrece perfiles ZPL (Zebra o Bixolon en emulación)', () => {
+  const perfiles = [{ id: 'z', lenguaje: 'zpl' }, { id: 'b', lenguaje: 'bpl-z' }, { id: 'p', lenguaje: 'pdf' }, { id: 'n', lenguaje: 'nlbl' }];
+  assert.deepEqual(ipPrintProfiles(perfiles).map((p) => p.id), ['z', 'b']);
 });

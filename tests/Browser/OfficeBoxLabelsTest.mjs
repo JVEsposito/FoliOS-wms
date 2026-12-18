@@ -29,7 +29,7 @@ async function abrir(browser, width, identity) {
         localStorage.setItem('estiba_wms_office_identity', JSON.stringify(user));
         localStorage.setItem('estiba_wms_office_theme', 'light-professional');
     }, identity);
-    const state = { writes: [], previews: [], impreso: false, errors: [] };
+    const state = { writes: [], previews: [], impreso: false, errors: [], archivos: [] };
     await context.route('http://localhost/**', (route) => {
         const request = route.request();
         const url = new URL(request.url());
@@ -68,6 +68,10 @@ async function abrir(browser, width, identity) {
             state.impreso = true;
             return route.fulfill({ status: 201, json: { data: { id: 'i1', total_etiquetas: 3 }, zpl: '^XA^FDGGN: 1111111111111^FS^PQ3^XZ' } });
         }
+        if (url.pathname === '/api/etiquetas-caja/impresiones/i1/archivo') {
+            state.archivos.push(url.searchParams.get('formato'));
+            return route.fulfill({ body: url.searchParams.get('formato') === 'zpl' ? '^XA^XZ' : 'PK\x03\x04nlbl', contentType: 'application/octet-stream' });
+        }
         if (url.pathname === '/api/etiquetas-caja/impresiones') {
             return route.fulfill({ json: { data: state.impreso ? [{ id: 'i1', created_at: '2026-12-15T12:00:00Z', total_etiquetas: 3, usuario: 'Tarja',
                 plantilla: { nombre: 'Caja exportación' }, perfil: { nombre: 'Zebra ZT231' }, motivo_reimpresion: 'Cajas reembaladas',
@@ -105,7 +109,8 @@ test('etiquetas de caja: corregir el GGN, reintentar con el mismo UUID, motivo d
             await primera.getByLabel('Etiquetas', { exact: true }).fill('3');
             await page.locator('[data-box-line="1"] [data-incluir]').uncheck();
             const generar = page.locator('#boxLabelGenerate');
-            assert.equal(await generar.innerText(), 'Generar ZPL · 3 etiquetas');
+            assert.equal(await page.locator('#boxLabelFormat').inputValue(), 'nlbl', 'Como en Bodega, el archivo por defecto es NiceLabel.');
+            assert.equal(await generar.innerText(), 'Generar NiceLabel · 3 etiquetas');
 
             await generar.click();
             await page.getByText('Sin respuesta del servidor. Reintenta.').waitFor();
@@ -117,8 +122,9 @@ test('etiquetas de caja: corregir el GGN, reintentar con el mismo UUID, motivo d
             const descarga = page.waitForEvent('download');
             await generar.click();
             const archivo = await descarga;
-            assert.equal(archivo.suggestedFilename(), 'etiquetas-caja-700006795.zpl');
-            await page.getByText('Se generaron 3 etiquetas del folio 700006795').waitFor();
+            assert.equal(archivo.suggestedFilename(), 'etiquetas-caja-700006795.nlbl');
+            await page.getByText('Abre etiquetas-caja-700006795.nlbl en NiceLabel').waitFor();
+            assert.deepEqual(state.archivos, ['nlbl']);
             const pedido = state.writes.at(-1);
             assert.notEqual(pedido.operacion_id, state.writes[0].operacion_id, 'Con motivo es otra operación.');
             assert.deepEqual(pedido.etiquetas.map((e) => [e.indice, e.cantidad, e.campos.ggn, e.campos.calibre]), [[0, 3, '1111111111111', 'XLD']]);
@@ -127,6 +133,10 @@ test('etiquetas de caja: corregir el GGN, reintentar con el mismo UUID, motivo d
             assert.equal(pedido.perfil_id, 'z1');
             assert.equal(pedido.guardar_valores_plantilla, false);
             await page.locator('#boxLabelHistory').getByText('Corregido: GGN').waitFor();
+            const zpl = page.waitForEvent('download');
+            await page.locator('#boxLabelHistory [data-formato="zpl"]').click();
+            assert.equal((await zpl).suggestedFilename(), 'etiquetas-caja-700006795.zpl');
+            assert.deepEqual(state.archivos, ['nlbl', 'zpl']);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `Sin desborde a ${width}px.`);
             assert.deepEqual(state.errors, []);
             await context.close();
