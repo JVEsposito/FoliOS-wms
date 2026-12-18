@@ -563,7 +563,9 @@ class ServicioPlanConcentracionCarga
             ->whereDoesntHave('reservaTareaActiva')
             ->whereDoesntHave('reservaPreparacionSagActiva')
             ->orderBy('nivel')->orderBy('banda')->orderBy('posicion')
+            ->with('camara:id,codigo,nombre,contenido')
             ->get()
+            ->filter(fn (Posicion $posicion): bool => $posicion->camara->admiteNivelAutomatico($posicion->nivel))
             ->filter(function (Posicion $posicion) use ($bandas, $puntos, $cargaId, $instructivoId): bool {
                 if ($cargaId && ! $this->sector->admiteInstructivo($posicion, $cargaId, $instructivoId)) {
                     return false;

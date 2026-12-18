@@ -160,6 +160,7 @@ export type Occupancy = {
 };
 
 export type CameraSummary = {
+  solo_piso_automatico?: boolean;
   prioridad_operacional?: 'general' | 'despacho' | 'almacenamiento' | 'salida_tuneles';
   version_prioridad?: number;
   id: string;

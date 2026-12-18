@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'codigo',
@@ -34,6 +35,22 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Camara extends Model
 {
     use HasUuids, ImpideEliminacionFisica;
+
+    public function soloPisoAutomatico(): bool
+    {
+        $camaras = config('planificador.camaras_solo_piso', []);
+
+        return $this->contenido === ContenidoCamara::Productos
+            && (in_array('*', $camaras, true)
+                || in_array(strtolower((string) $this->id), $camaras, true)
+                || in_array(strtolower((string) $this->codigo), $camaras, true)
+                || in_array(strtolower(Str::ascii(trim((string) $this->nombre))), $camaras, true));
+    }
+
+    public function admiteNivelAutomatico(int $nivel): bool
+    {
+        return $nivel === 1 || ! $this->soloPisoAutomatico();
+    }
 
     public function posiciones(): HasMany
     {

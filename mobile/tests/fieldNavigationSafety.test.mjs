@@ -88,6 +88,38 @@ test('el plano permite cambiar de nivel con una selección y conserva la vista a
     await act(async () => r.update(React.createElement(PositionMap, { ...props, selectedPositionId: 'p2' })));
     await act(async () => r.update(React.createElement(PositionMap, props)));
     assert.equal(text(selected().props.children), 'Nivel 1');
+    let cleared = 0;
+    await act(async () => r.update(React.createElement(PositionMap, { ...props,
+      plan: { ...plan, solo_piso_automatico: true }, onLevelChange: () => { cleared++; },
+    })));
+    await press(r, 'Nivel 2 · manual');
+    assert.equal(text(selected().props.children), 'Nivel 2 · manual');
+    assert.equal(cleared, 1);
+  } finally { await act(async () => r.unmount()); }
+});
+
+test('Mover folio permite seleccionar nivel 2 manual y limpia el destino al volver al piso', async () => {
+  const { MoveModal } = loader({
+    './MaterialDispatchRegistration': {}, './PrivateMaterialThumbnail': {},
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+  }, { Modal: 'Modal' })('components/OperationModals.tsx');
+  const posiciones = [1, 2].map(nivel => ({ id: 'p' + nivel, banda: 1, posicion: 1, nivel,
+    etiqueta: 'B01-P01-N' + nivel, estado: 'activa', ocupada: nivel === 1, reservada: false }));
+  const plan = { id: 'ct07', nombre: 'Cámara de tránsito 07', estado: 'activa', contenido: 'productos',
+    solo_piso_automatico: true, posiciones, acceso: { modo: 'edicion' } };
+  let selected = null;
+  let r;
+  await act(async () => { r = create(React.createElement(MoveModal, {
+    cameras: [plan], destinationPlan: plan, visible: true, onSelectPosition: p => { selected = p; },
+  })); });
+  try {
+    await press(r, 'NIVEL 2 · MANUAL');
+    const cell = r.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === 'B01-P01-N2, LIBRE');
+    assert.equal(cell.props.disabled, false);
+    await act(async () => cell.props.onPress());
+    assert.equal(selected.id, 'p2');
+    await press(r, 'NIVEL 1');
+    assert.equal(selected, null);
   } finally { await act(async () => r.unmount()); }
 });
 

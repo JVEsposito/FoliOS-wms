@@ -22,6 +22,7 @@ class CamaraResumenResource extends JsonResource
             'nombre' => $this->nombre,
             'tipo' => $this->tipo,
             'contenido' => $this->contenido->value,
+            'solo_piso_automatico' => $this->resource->soloPisoAutomatico(),
             'estado' => $this->estado->value,
             'version_plano' => $this->version_plano,
             'prioridad_operacional' => $this->prioridad_operacional?->value ?? 'general',

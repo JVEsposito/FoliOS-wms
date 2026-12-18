@@ -791,6 +791,11 @@ export function OperationalScreen({ api, auth, onLogout, onRegisterLogout, onOpe
                 </View>
               ) : null}
               <PositionMap
+                onLevelChange={() => {
+                  setSelectedPositionId(null);
+                  setSelectedFolioId(null);
+                  setSelectedCameraOnlyFolioId(null);
+                }}
                 onSelectPosition={(position) => {
                   setSelectedCameraOnlyFolioId(null);
                   setSelectedPositionId(position.id);

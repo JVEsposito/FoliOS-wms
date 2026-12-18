@@ -55,6 +55,15 @@ class TareaMovimiento extends Model implements PerteneceATemporada
 
     protected $table = 'tareas_movimiento';
 
+    /** Un retorno a su banda o un destino puntual de Oficina no es una sugerencia de estiba. */
+    public function admiteNivelDestino(Camara $camara, Posicion $posicion): bool
+    {
+        return $camara->admiteNivelAutomatico($posicion->nivel)
+            || ($this->tipo_paso_maniobra === TipoPasoManiobra::RetornoBanda
+                && (int) ($this->contexto['nivel_retorno'] ?? 0) === $posicion->nivel)
+            || ($this->posicion_destino_id === $posicion->id && isset($this->contexto['designado_por_admin']));
+    }
+
     public function planOperacional(): BelongsTo
     {
         return $this->belongsTo(PlanOperacional::class);

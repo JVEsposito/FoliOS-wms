@@ -176,12 +176,16 @@ class CalculadorConcentracionCarga
                     $profundidad = (int) $camara->posiciones_por_banda;
                     $niveles = (int) $camara->cantidad_niveles;
                     if ($numero < 1 || $numero > (int) $camara->cantidad_bandas
-                        || $profundidad < 1 || $niveles < 1 || $banda->count() !== $profundidad * $niveles) {
+                        || $profundidad < 1 || $niveles < 1) {
                         return false;
                     }
                     $posiciones = $banda->map(fn ($a) => $a->folio->ubicacionActual->posicion);
+                    // Conservar también los pallets apilados a mano, sin exigirlos para completar la banda.
+                    $soloPiso = $niveles > 1 && $camara->soloPisoAutomatico();
+                    $completa = $soloPiso ? $posiciones->where('nivel', 1)->count() === $profundidad
+                        : $banda->count() === $profundidad * $niveles;
 
-                    return $posiciones->every(fn ($p) => $p->posicion >= 1 && $p->posicion <= $profundidad && $p->nivel >= 1 && $p->nivel <= $niveles)
+                    return $completa && $posiciones->every(fn ($p) => $p->posicion >= 1 && $p->posicion <= $profundidad && $p->nivel >= 1 && $p->nivel <= $niveles)
                         && $posiciones->unique(fn ($p) => $p->posicion.':'.$p->nivel)->count() === $banda->count();
                 })->flatten(1);
 

@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Str;
+
 $mode = strtolower((string) env('WMS_PLANNER_MODE', 'off'));
 $compute = strtolower((string) env('WMS_PLANNER_COMPUTE', 'server'));
 $horizon = strtolower((string) env('WMS_PLANNER_HORIZON', 'batch'));
@@ -97,6 +99,12 @@ return [
     |
     */
     'rollout_camaras' => $rolloutCamaras,
+
+    // Solo afecta a destinos automáticos de productos. El plano manual conserva todos los niveles.
+    'camaras_solo_piso' => array_values(array_filter(array_map(
+        static fn (string $camara): string => strtolower(Str::ascii(trim($camara))),
+        explode(',', (string) env('WMS_PLANNER_CAMARAS_SOLO_PISO', 'Cámara de tránsito 07')),
+    ))),
 
     // Preferencia blanda para PT sin destino: solo desempata bandas de igual
     // afinidad. Acepta código o UUID y jamás reserva la cámara para cargas.

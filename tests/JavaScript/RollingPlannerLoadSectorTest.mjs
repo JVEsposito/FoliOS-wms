@@ -38,6 +38,21 @@ const snapshot = (tasks, acopio) => ({ snapshot_version: 'v1',
     tareas: tasks.map((item) => ({ id: item.id, version: 1, plan_version: 1, materializable: true, acopio_carga: acopio })) });
 const nuevo = { tipo: 'nuevo', nivel: 1, banda_desde: 5, banda_hasta: 8, requeridas: 8, ancla: { banda: 6, posicion: 0, nivel: 1 } };
 
+test('la tablet excluye un segundo nivel manual aun con apoyo y sin otro destino', () => {
+    const plan = camera(1, 1, ['1-1']);
+    plan.posiciones.push({ ...plan.posiciones[0], id: 'superior', ocupada: false, nivel: 2 });
+    const incoming = task('t1', null);
+    const state = snapshot([incoming], null);
+    assert.equal(bestCandidate(incoming, [plan]).position.id, 'superior');
+    const preview = simulateFrontierPreview([incoming], state, [plan]);
+    assert.equal(preview.proposals.length, 1);
+    state.camaras[0].solo_piso_automatico = true;
+    assert.equal(reusablePreviewProposal(preview, state, incoming), null);
+    assert.deepEqual(calculateRollingFrontier([incoming], state, [plan]).proposals, []);
+    assert.deepEqual(simulateFrontierPreview([incoming], state, [plan]).proposals, []);
+    assert.equal(bestCandidate(incoming, [{ ...plan, solo_piso_automatico: true }]), null);
+});
+
 test('con el ancla de un sector nuevo, el primer pallet va al fondo de la banda más cercana del sector', () => {
     const plan = camera(8, 6, ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '2-1', '2-2', '2-3', '2-4', '2-5', '3-1', '3-2', '3-3', '3-4', '3-5']);
     const ancla = [{ banda: 6, posicion: 0, nivel: 1 }];

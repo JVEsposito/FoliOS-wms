@@ -291,6 +291,9 @@ final class ServicioDestinosServidor
         $p = $celda['posicion'];
         $ctx = $tarea->contexto ?? [];
         $camara = $camaras[$p->camara_id];
+        if (! $tarea->admiteNivelDestino($camara, $p)) {
+            return false;
+        }
         if ($p->estado !== EstadoPosicion::Activa || $celda['folio'] || ($celda['reserva'] && $celda['reserva']->tarea_movimiento_id !== $tarea->id)
             || $p->id === $tarea->posicion_origen_id) {
             return false;

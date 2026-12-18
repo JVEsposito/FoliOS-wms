@@ -588,7 +588,7 @@ class ServicioDesocupacionProgramada
         $posiciones = Posicion::query()
             ->whereIn('camara_id', $bandas->pluck('camara_id')->unique())
             ->where('estado', EstadoPosicion::Activa->value)
-            ->with('camara:id,codigo')
+            ->with('camara:id,codigo,nombre,contenido')
             ->get()
             ->filter(fn (Posicion $posicion): bool => $claves->has(
                 "{$posicion->camara_id}:{$posicion->banda}",
@@ -647,6 +647,7 @@ class ServicioDesocupacionProgramada
         $cargasDestino = $this->cargasPorFolio($ubicaciones->pluck('folio_id')->unique()->values());
 
         return $posiciones
+            ->filter(fn (Posicion $posicion): bool => $posicion->camara->admiteNivelAutomatico($posicion->nivel))
             ->filter(fn (Posicion $posicion): bool => ! $bandasProtegidas->has(
                 "{$posicion->camara_id}:{$posicion->banda}",
             )

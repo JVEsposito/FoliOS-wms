@@ -53,6 +53,19 @@ class ConcentracionBandaCompletaTest extends TestCase
         $this->assertSame([1, 4], $analisis['grupo_principal']['bandas']);
     }
 
+    public function test_una_banda_a_piso_llena_conserva_sus_pallets_manuales_sin_exigir_llenar_el_segundo_nivel(): void
+    {
+        $asignaciones = collect();
+        foreach (range(1, 14) as $p) {
+            $asignaciones->push($this->asignacion('CAM-A', 1, $p, 1));
+        }
+        $asignaciones->push($this->asignacion('CAM-A', 1, 1, 2), $this->asignacion('CAM-A', 4, 1, 1));
+        $calculador = app(CalculadorConcentracionCarga::class);
+        $this->assertSame(15, $calculador->analizar($asignaciones)['concentrados']);
+        config(['planificador.camaras_solo_piso' => ['cam-a']]);
+        $this->assertSame(16, $calculador->analizar($asignaciones)['concentrados']);
+    }
+
     public function test_tres_bandas_parciales_no_cuentan_como_carga_compacta(): void
     {
         $asignaciones = collect();
@@ -111,7 +124,7 @@ class ConcentracionBandaCompletaTest extends TestCase
     private function asignacion(string $camaraId, int $banda, int $profundidad, int $nivel, int $niveles = 2): CargaFolio
     {
         $id = implode('-', [$camaraId, $banda, $profundidad, $nivel]);
-        $camara = (new Camara)->forceFill(['id' => $camaraId, 'codigo' => $camaraId, 'nombre' => $camaraId,
+        $camara = (new Camara)->forceFill(['id' => $camaraId, 'codigo' => $camaraId, 'nombre' => $camaraId, 'contenido' => 'productos',
             'cantidad_bandas' => 6, 'posiciones_por_banda' => 14, 'cantidad_niveles' => $niveles]);
         $posicion = (new Posicion)->forceFill(['camara_id' => $camaraId, 'banda' => $banda, 'posicion' => $profundidad, 'nivel' => $nivel])
             ->setRelation('camara', $camara);

@@ -342,6 +342,7 @@ class ServicioOportunidadReordenamiento
             ->map(fn (Collection $grupo): Collection => $grupo->pluck('folio')->filter()->values());
 
         $destinos = $posiciones
+            ->filter(fn (Posicion $posicion): bool => $camara->admiteNivelAutomatico($posicion->nivel))
             ->filter(fn (Posicion $posicion): bool => ! $ubicacionPorPosicion->has($posicion->id))
             ->filter(fn (Posicion $posicion): bool => $this->destinoFisicamenteViable(
                 $posicion,

@@ -539,7 +539,7 @@ type MoveModalProps = {
   onCancel: () => void;
   onChooseCamera: (cameraId: string) => void;
   onConfirm: () => Promise<void>;
-  onSelectPosition: (position: Position) => void;
+  onSelectPosition: (position: Position | null) => void;
   originPlan: CameraPlan | null;
   originPosition: Position | null;
   selectedDestination: Position | null;
@@ -821,7 +821,7 @@ function DestinationPlanMap({
   selectedPositionId,
 }: {
   compact: boolean;
-  onSelectPosition: (position: Position) => void;
+  onSelectPosition: (position: Position | null) => void;
   originClientId: string | null;
   originPositionId: string | null;
   plan: CameraPlan;
@@ -846,7 +846,11 @@ function DestinationPlanMap({
           {levels.map((level) => (
             <Pressable
               key={level}
-              onPress={() => setSelectedLevel(level)}
+              onPress={() => {
+                if (selectedLevel === level) return;
+                onSelectPosition(null);
+                setSelectedLevel(level);
+              }}
               style={[
                 styles.destinationLevelButton,
                 selectedLevel === level && styles.destinationLevelButtonActive,
@@ -856,7 +860,7 @@ function DestinationPlanMap({
                 styles.destinationLevelText,
                 selectedLevel === level && styles.destinationLevelTextActive,
               ]}>
-                NIVEL {level}
+                NIVEL {level}{level > 1 && plan.solo_piso_automatico ? ' · MANUAL' : ''}
               </Text>
             </Pressable>
           ))}

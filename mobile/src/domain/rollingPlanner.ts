@@ -58,6 +58,7 @@ export function calculateRollingFrontier(
 
   // Copia solo los contenedores que cambian en la simulación; el snapshot recibido sigue intacto.
   const virtualPlans = cameraPlans.map((plan) => ({ ...plan,
+    solo_piso_automatico: plan.solo_piso_automatico || snapshot.camaras?.find((c) => c.id === plan.id)?.solo_piso_automatico,
     bandas_operacionales: plan.bandas_operacionales?.map((band) => ({ ...band, capacidad: { ...band.capacidad },
       afinidad: band.afinidad ? { ...band.afinidad } : band.afinidad })),
   }));
@@ -342,6 +343,11 @@ function positionAllowed(
   protectedOrigins: ReadonlySet<string>,
 ) {
   if (position.estado !== 'activa' || position.ocupada || position.reservada || position.reservada_sag) return false;
+  if (plan.solo_piso_automatico && position.nivel > 1) {
+    const returnToLevel = task.tipo_paso_maniobra === 'retorno_banda' && taskContextNumber(task, 'nivel_retorno') === position.nivel;
+    const designated = task.contexto?.designado_por_admin != null && task.destino?.posicion?.id === position.id;
+    if (!returnToLevel && !designated) return false;
+  }
   if (plan.protecciones_bandas?.some((lock) => lock.banda === position.banda
     && lock.nivel === position.nivel && lock.maniobra_id !== task.maniobra?.id)) return false;
   if (usedDestinations.has(position.id)) return false;
